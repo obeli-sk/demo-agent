@@ -178,6 +178,17 @@ async function loadModels() {
     sel.appendChild(opt);
   });
   if (!sel.options.length) { var o = document.createElement("option"); o.value = ""; o.textContent = "(default)"; sel.appendChild(o); }
+  // The default api option names the API the selected model resolves to.
+  function showDefaultApi() {
+    var options = Array.from(el("api").options || []);
+    var option = options.find(function (o) { return o.value === ""; });
+    if (!option) return;
+    var model = (data.models || []).find(function (m) { return m.id === sel.value; });
+    var api = model && options.find(function (o) { return o.value && o.value === model.api_type; });
+    option.textContent = "api: " + (api ? api.textContent : "default");
+  }
+  sel.onchange = showDefaultApi;
+  showDefaultApi();
 }
 
 // ----- run list -----

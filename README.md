@@ -84,7 +84,7 @@ the source of truth for both sides.
 With Obelisk and `just` installed, configure the LLM endpoint and start the server.
 
 ```sh
-export LLM_BASE_URL=http://127.0.0.1:9190  # discover models from the local backend
+export LLM_BASE_URL=http://127.0.0.1:9190/v1  # discover models from the local backend
 just serve
 ```
 
@@ -129,13 +129,13 @@ Local runs require `LLM_BASE_URL`. Cloud deployment supplies the URL from
 the account's `llm` integration declared in `app.toml`, overriding local values.
 
 One endpoint serves the whole catalog: the fallback JSON catalog `AGENT_MODELS`
-(optional), the base URL `LLM_BASE_URL` (including any gateway path before
-`/v1`), and an optional bearer token `LLM_API_KEY`. Each
+(optional), the base URL `LLM_BASE_URL` (including the version path, as OpenAI
+SDKs expect), and an optional bearer token `LLM_API_KEY`. Each
 catalog entry is `{ id, label, api_type, path?, wire_model, max_tokens? }`, where
 `api_type` is `anthropic-messages`, `openai-chat-completions`, or
 `openai-responses`.
 
-The model picker and LLM activity first try `GET <LLM_BASE_URL>/v1/models`,
+The model picker and LLM activity first try `GET <LLM_BASE_URL>/models`,
 using `LLM_API_KEY` when configured. A nonempty response supplies the models;
 matching configured entries keep their aliases, adapters, provider paths, and
 token limits. Advertised defaults appear first. The UI's api picker can
@@ -148,10 +148,10 @@ The mock deployment keeps its configured mock model and makes no discovery call.
 
 The local endpoint is the sibling
 [`agent-backed-llm-server`](https://github.com/obeli-sk/agent-backed-llm-server)
-on `:9190`. Its discovery endpoint supplies the model catalog; no local
+at `http://127.0.0.1:9190/v1`. Its discovery endpoint supplies the model catalog; no local
 fallback file is needed.
 
-For [OpenRouter](https://openrouter.ai), set `LLM_BASE_URL=https://openrouter.ai/api`
+For [OpenRouter](https://openrouter.ai), set `LLM_BASE_URL=https://openrouter.ai/api/v1`
 and `LLM_API_KEY`. Discovery works there; an optional fallback
 catalog ships as `AGENT_MODELS="$(cat models.openrouter.json)"`.
 
@@ -205,7 +205,7 @@ addresses are internal public-env sources declared in `app.toml`:
 | Var | Default | Meaning |
 |-----|---------|---------|
 | `AGENT_MODELS` | `[]` | Fallback LLM catalog JSON |
-| `LLM_BASE_URL` | required locally; supplied by cloud | LLM base URL before `/v1/...`, e.g. `https://openrouter.ai/api` |
+| `LLM_BASE_URL` | required locally; supplied by cloud | LLM base URL including the version path, e.g. `https://openrouter.ai/api/v1` |
 | `LLM_API_KEY` | unset | Bearer token for LLM endpoints that require one |
 | `MAX_STEPS` | `10` | model invocations per turn |
 | `TOOLS_JSON` | `[fetch_url]` | model-facing tool registry |

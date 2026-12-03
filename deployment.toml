@@ -41,10 +41,10 @@ ${TOOLS_JSON:-[
 ]
 
 # --- LLM endpoint: multi-provider client --------------------------------------
-# The only way the agent talks to a model. GET /v1/models supplies the catalog;
+# The only way the agent talks to a model. GET <LLM_BASE_URL>/models supplies the catalog;
 # AGENT_MODELS is an optional fallback; each entry routes to a wire API (anthropic-messages,
 # openai-chat-completions, openai-responses) under the shared LLM_BASE_URL
-# (including any gateway prefix, e.g. "https://openrouter.ai/api"; also the
+# (the API base URL including its version path, e.g. "https://openrouter.ai/api/v1"; also the
 # allowed_host url_prefix), with the LLM_API_KEY secret when configured.
 [[activity_js]]
 name = "llm_chat"
@@ -67,13 +67,13 @@ replace_in = ["headers"]
 [[activity_js.allowed_host]]
 url_prefix = "${LLM_BASE_URL}"
 methods = ["GET"]
-url_regex_suffix = "/v1/models$"
+url_regex_suffix = "/models$"
 secrets = [{ name = "LLM_API_KEY", optional = true }]
 replace_in = ["headers"]
 [[activity_js.allowed_host]]
 url_prefix = "${LLM_BASE_URL}"
 methods = ["POST"]
-url_regex_suffix = "(/[^/]+)*/v1/(messages|chat/completions|responses)$"
+url_regex_suffix = "(/[^/]+)*/(messages|chat/completions|responses)$"
 secrets = [{ name = "LLM_API_KEY", optional = true }]
 replace_in = ["headers"]
 
@@ -212,6 +212,6 @@ replace_in = ["headers"]
 [[webhook_endpoint_js.allowed_host]]
 url_prefix = "${LLM_BASE_URL}"
 methods = ["GET"]
-url_regex_suffix = "/v1/models$"
+url_regex_suffix = "/models$"
 secrets = [{ name = "LLM_API_KEY", optional = true }]
 replace_in = ["headers"]

@@ -18,7 +18,7 @@ Install the Obelisk CLI.
 ```sh
 git clone https://github.com/obeli-sk/demo-agent.git
 cd demo-agent
-obelisk generate app-name # writes a unique name to `app.toml`
+obelisk generate app-name --update-app-config # writes a unique name to `app.toml`
 ```
 
 ### 2. Push the app

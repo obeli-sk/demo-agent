@@ -21,6 +21,14 @@ cd demo-agent
 obelisk generate app-name --update-app-config # writes a unique name to `app.toml`
 ```
 
+To leave `app.toml` unchanged, export the name instead. It takes precedence over
+`app_name` in `app.toml`, so keep it exported, or pass `--app NAME`, for later
+`obelisk cloud` commands.
+
+```sh
+export OBELISK_APP_NAME=$(obelisk generate app-name)
+```
+
 ### 2. Push the app
 
 ```sh

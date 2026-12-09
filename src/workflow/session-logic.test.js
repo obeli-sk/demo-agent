@@ -4,6 +4,7 @@ import {
     ASK_USER_TOOL,
     buildToolsJson,
     hasUserVisibleText,
+    publishedContentJson,
     linkTools,
     renderSystemPrompt,
     toolError,
@@ -78,4 +79,18 @@ test("userText and hasUserVisibleText round-trip", () => {
     assert.equal(hasUserVisibleText([{ type: "text", text: " " }]), false);
     assert.equal(hasUserVisibleText([{ type: "text", text: "x" }]), true);
     assert.equal(hasUserVisibleText([{ type: "tool_use", id: "1", name: "x", input: {} }]), false);
+});
+
+test("publishedContentJson keeps text and tool calls, drops reasoning", () => {
+    const text = { type: "text", text: "Fetching." };
+    const call = { type: "tool_use", id: "call_1", name: "fetch_url", input: {} };
+    const content = [
+        { type: "thinking", thinking: "t", signature: "s" },
+        { type: "redacted_thinking", data: "d" },
+        { type: "openai_reasoning", item: { type: "reasoning", id: "rs_0", summary: [] } },
+        { type: "openai_reasoning_details", details: [] },
+        text,
+        call,
+    ];
+    assert.equal(publishedContentJson(content), JSON.stringify([text, call]));
 });

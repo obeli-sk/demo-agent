@@ -34,6 +34,7 @@ import {
     elapsedMilliseconds,
     emptyReplyError,
     hasUserVisibleText,
+    publishedContentJson,
     interruptedError,
     linkTools,
     llmErrorEvent,
@@ -420,7 +421,7 @@ function agentLoop(sessionId, prompt, llm, config) {
                 const assistantCompletesTurn = calls.length === 0 && !outcome.promptQueued && !nudgeEmptyReply;
                 notifications.notify({
                     assistant_reply: {
-                        content_json: outcome.contentJson,
+                        content_json: publishedContentJson(outcome.content),
                         turn_index: turnIndex,
                         step: agentSteps,
                         duration_milliseconds: outcome.durationMilliseconds,

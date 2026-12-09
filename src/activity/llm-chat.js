@@ -3,9 +3,9 @@
 // fallback. There are no exec activities; the model always lives
 // behind an HTTP endpoint.
 //
-// obelisk-agent:llm/chat.completion:
+// demo-agent:llm/chat.completion:
 //   func(system: string, delta-json: string, tools-json: string, model: string,
-//        effort: string, history-ids: list<string>)
+//        effort: string, session-id: string, history-length: u32, api: string)
 //     -> result<variant {
 //          reply(record { content-json: string, stop-reason: string }),
 //          rate-limited(record { retry-after-seconds: u32, message: string }),
@@ -24,11 +24,11 @@
 // A 429 is returned in-band as `rate-limited` so the workflow can durably sleep.
 
 const DEFAULT_MAX_TOKENS = 8192;
-import { loadMessages, obeliskApi } from "./llm-history.js";
+import { loadMessages } from "./llm-history.js";
 import { llmEndpoint, resolveModel } from "../shared/model-catalog.js";
 
-export default async function completion(system, deltaJson, toolsJson, model, effort, historyIds, api) {
-    const messages = await loadMessages(historyIds, deltaJson, historyIds.length ? obeliskApi() : null);
+export default async function completion(system, deltaJson, toolsJson, model, effort, sessionId, historyLength, api) {
+    const messages = await loadMessages(sessionId, historyLength, deltaJson);
     const tools = parseJson(toolsJson, 'tools-json', []);
     let cfg;
     try { cfg = await resolveModel(model, api); }
@@ -131,10 +131,14 @@ async function callAnthropic(cfg, system, messages, tools, toolNames, level) {
     const body = {
         model: wireModel(cfg),
         max_tokens: maxTokens(cfg),
-        messages: encodeMessages(messages, toolNames),
+        messages: withCacheBreakpoint(encodeMessages(messages, toolNames)),
     };
     applyAnthropicThinking(body, wireModel(cfg), level);
-    if (system) body.system = system;
+    // Two prompt-cache breakpoints: the system prompt (with the tools before it)
+    // stays cached even if a turn adds more blocks than the cache lookback
+    // covers, and the end of the conversation caches the history for the next
+    // request, which repeats it byte for byte and appends the new messages.
+    if (system) body.system = [{ type: 'text', text: system, cache_control: CACHE_CONTROL }];
     if (tools.length > 0) body.tools = tools.map((t) => ({ name: toolNames.encode(t.name), description: t.description, input_schema: t.input_schema }));
 
     const headers = { 'content-type': 'application/json', accept: 'application/json', 'anthropic-version': '2023-06-01' };
@@ -335,6 +339,15 @@ function parseArgs(text) {
 function arr(v) { return Array.isArray(v) ? v : []; }
 function blocks(msg, type) { return arr(msg && msg.content).filter((b) => b && b.type === type); }
 function textOf(msg) { return blocks(msg, 'text').map((b) => String(b.text || '')).join(''); }
+const CACHE_CONTROL = { type: 'ephemeral' };
+// Marks the last block of the conversation as a cache breakpoint, on a copy.
+function withCacheBreakpoint(messages) {
+    const last = messages[messages.length - 1];
+    if (!last || last.content.length === 0) return messages;
+    const content = [...last.content];
+    content[content.length - 1] = { ...content[content.length - 1], cache_control: CACHE_CONTROL };
+    return [...messages.slice(0, -1), { ...last, content }];
+}
 function encodeMessages(messages, toolNames) {
     return arr(messages).map((msg) => ({
         ...msg,

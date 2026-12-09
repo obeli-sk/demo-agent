@@ -56,14 +56,12 @@ max_retries = 3
 env_vars = [
   { key = "AGENT_MODELS", value = "${AGENT_MODELS:-[]}" },
   { key = "LLM_BASE_URL", value = "${LLM_BASE_URL}" },
-  { key = "OBELISK_API_URL", value = "${OBELISK_API_URL}" },
+  "DATABASE_URL",
 ]
 [[activity_js.allowed_host]]
-url_prefix = "${OBELISK_API_URL}"
+url_prefix = "${DATABASE_URL}"
 methods = ["POST"]
-url_regex_suffix = "/v1/executions/events/batch$"
-secrets = ["OBELISK_API_TOKEN"]
-replace_in = ["headers"]
+url_regex_suffix = "/v2/pipeline$"
 [[activity_js.allowed_host]]
 url_prefix = "${LLM_BASE_URL}"
 methods = ["GET"]
@@ -135,18 +133,28 @@ url_regex_suffix = "/v1/executions/E_[^/]+/status$"
 secrets = ["OBELISK_API_TOKEN"]
 replace_in = ["headers"]
 
-# --- Stub interface: the notification/injection channel -----------------------
+# --- Session database ----------------------------------------------------------
+# The workflow appends what a session publishes (the transcript the UI renders)
+# and its accepted LLM exchanges (the history llm_chat rebuilds) to the app's SQL
+# integration. Schema: migrations/, declared in app.toml.
+[[activity_js]]
+name = "db_append"
+ffqn = "demo-agent:db/sessions.append"
+wit = "src/wit"
+location = "src/activity/db/append.js"
+exec.lock_expiry.seconds = 10
+env_vars = ["DATABASE_URL"]
+[[activity_js.allowed_host]]
+url_prefix = "${DATABASE_URL}"
+methods = ["POST"]
+url_regex_suffix = "/v2/pipeline$"
+
+# --- Stub interface: the input channel ----------------------------------------
 # The workflow self-submits and awaits these. `injection` is the always-open
-# user-input offer; `record-output` batches session events onto the durable
-# stream the UI reads; `ask-user` is the human-in-the-loop gate.
+# user-input offer the UI fulfils; `ask-user` is the human-in-the-loop gate.
 [[activity_stub]]
 name = "stub_injection"
 ffqn = "demo-agent:stub/stub.injection"
-wit = "src/wit"
-
-[[activity_stub]]
-name = "stub_record_output"
-ffqn = "demo-agent:stub/stub.record-output"
 wit = "src/wit"
 
 [[activity_stub]]
@@ -192,8 +200,14 @@ env_vars = [
   { key = "OBELISK_UI_URL", value = "${OBELISK_UI_URL}" },
   { key = "AGENT_MODELS", value = "${AGENT_MODELS:-[]}" },
   { key = "LLM_BASE_URL", value = "${LLM_BASE_URL}" },
+  "DATABASE_URL",
 ]
-# Read-only polling (statuses, responses, logs) run as direct fetches from the
+[[webhook_endpoint_js.allowed_host]]
+url_prefix = "${DATABASE_URL}"
+methods = ["POST"]
+url_regex_suffix = "/v2/pipeline$"
+
+# Read-only polling (statuses, results, logs) run as direct fetches from the
 # webhook instead of one child activity per call.
 [[webhook_endpoint_js.allowed_host]]
 url_prefix = "${OBELISK_API_URL}"

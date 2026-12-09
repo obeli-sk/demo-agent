@@ -13,6 +13,8 @@ export const SESSION_STATES = {
     FINISHED_OK: "finished-ok",
     CANCELLED: "cancelled",
     FAILED: "failed",
+    // The transcript outlives the execution, which Obelisk's retention removed.
+    ARCHIVED: "archived",
     UNKNOWN: "unknown",
 };
 
@@ -23,7 +25,7 @@ export const SESSION_STATES = {
 
 /**
  * @param {object} input
- * @param {string} input.status obelisk pending_state.status
+ * @param {string} input.status obelisk pending_state.status, or "archived" when the execution is gone
  * @param {object|null} input.resultKind parsed final result ({ok}|{err}) when finished
  * @param {string} input.joinName suffix of the blocked-on join set
  * @param {boolean} input.working latest agent_status.working flag
@@ -31,6 +33,7 @@ export const SESSION_STATES = {
  */
 export function projectSessionState({ status, resultKind, joinName, working, markers }) {
     if (status === "finished") return finishedState(resultKind);
+    if (status === "archived") return SESSION_STATES.ARCHIVED;
     if (status === "running") return SESSION_STATES.WORKING;
     if (status === "blocked_by_join_set") {
         return blockedState(joinName || "", working === true, markers || EMPTY_MARKERS);
@@ -91,6 +94,7 @@ export const SESSION_STATE_LABELS = {
     [SESSION_STATES.FINISHED_OK]: ["ok", "finished"],
     [SESSION_STATES.CANCELLED]: ["cancelled", "err"],
     [SESSION_STATES.FAILED]: ["failed", "err"],
+    [SESSION_STATES.ARCHIVED]: ["archived", "finished"],
     [SESSION_STATES.UNKNOWN]: ["unknown", ""],
 };
 
@@ -141,42 +145,24 @@ export function emptyMarkers() {
     return { lastReplyTurn: null, stepLimitTurn: null };
 }
 
-// Unwraps one recorded-notification row into its stub payload. On the
-// session-events join set this is a list<session-event> (record-output batches
-// several events into one response).
-export function sessionEventValue(response) {
-    const event = response?.event?.event?.event;
-    if (!event || event.type !== "child_execution_finished") return null;
-    return event.result?.ok?.value ?? event.result?.ok ?? null;
-}
-
-// Normalizes a session-events row to a list.
-export function sessionEventList(response) {
-    const value = sessionEventValue(response);
-    if (value === null || value === undefined) return [];
-    return Array.isArray(value) ? value : [value];
-}
-
-// Newest-facts scan over one bounded page of GET /responses. Pages arrive
-// oldest-first, so a forward walk makes the newest fact win each overwrite:
+// Newest-facts scan over a window of a session's latest events, oldest first,
+// so a forward walk makes the newest fact win each overwrite:
 //   working: newest agent_status.working flag, null when none is in the window
 //   offerId: newest input_offered.execution_id
 //   markers: terminal-marker turns accumulated across the whole window
-export function projectLatestWindow(responses, valueOf = sessionEventList) {
+export function projectLatestWindow(events) {
     const markers = emptyMarkers();
     let working = null;
     let offerId = null;
-    for (const response of responses ?? []) {
-        for (const value of valueOf(response)) {
-            if (!value || typeof value !== "object") continue;
-            scanMarkers(markers, value);
-            if (sessionEventEndsTurn(value)) offerId = null;
-            if (typeof value.agent_status?.working === "boolean") {
-                working = value.agent_status.working;
-            }
-            if (typeof value.input_offered?.execution_id === "string") {
-                offerId = value.input_offered.execution_id;
-            }
+    for (const value of events ?? []) {
+        if (!value || typeof value !== "object") continue;
+        scanMarkers(markers, value);
+        if (sessionEventEndsTurn(value)) offerId = null;
+        if (typeof value.agent_status?.working === "boolean") {
+            working = value.agent_status.working;
+        }
+        if (typeof value.input_offered?.execution_id === "string") {
+            offerId = value.input_offered.execution_id;
         }
     }
     return { working, offerId, markers };

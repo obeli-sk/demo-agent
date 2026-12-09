@@ -509,10 +509,7 @@ function ensureWatch() {
   watchKey = key;
   if (!key) return;
   var query = new URLSearchParams();
-  if (run) {
-    query.set("run", run);
-    if (state.detail?.id === run) query.set("cursor", String(state.detail.transcript?.response_cursor || 0));
-  }
+  if (run) query.set("run", run);
   if (ids.length) query.set("ids", ids.join(","));
   var source = new EventSource("/api/watch?" + query.toString());
   watchSource = source;
@@ -543,9 +540,6 @@ function ensureWatch() {
         if (!document.hidden) refreshRuns();
       }, Math.max(0, lastRunsAt + 10000 - Date.now()));
     }
-  });
-  source.addEventListener("run", function () {
-    if (watchSource === source) refreshDetail();
   });
   source.addEventListener("end", function () {
     source.close();

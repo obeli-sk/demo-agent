@@ -3,7 +3,7 @@
 // A deterministic stand-in for activity/llm-chat.js: same interface, but instead
 // of calling a provider it scripts one turn so the whole loop can be
 // demonstrated with no LLM endpoint or key (see deployment.mock.toml). It reads
-// the conversation from prior LLM executions and replies in the same
+// the conversation from the session's LLM history and replies in the same
 // provider-neutral shape the real client returns:
 //
 //   turn step 1 (a fresh user prompt, no tool result yet):
@@ -17,15 +17,15 @@
 // deployment.mock.toml back to deployment.toml (the real llm-chat.js) for a live
 // model.
 
-import { loadMessages, obeliskApi } from "./llm-history.js";
+import { loadMessages } from "./llm-history.js";
 
-export default async function completion(system, deltaJson, toolsJson, model, effort, historyIds, api) {
+export default async function completion(system, deltaJson, toolsJson, model, effort, sessionId, historyLength, api) {
     void system;
     void model;
     void effort;
     void api;
     const demoUrl = process.env["MOCK_FETCH_URL"] || `${process.env["EXTERNAL_BASE_URL"].replace(/\/$/, "")}/demo`;
-    const messages = await loadMessages(historyIds, deltaJson, historyIds.length ? obeliskApi() : null);
+    const messages = await loadMessages(sessionId, historyLength, deltaJson);
     const tools = parseJson(toolsJson, "tools-json", []);
     const hasFetchUrl = tools.some((t) => t && t.name === "fetch_url");
 

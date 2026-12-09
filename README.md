@@ -35,9 +35,10 @@ export OBELISK_APP_NAME=$(obelisk generate app-name)
 obelisk cloud app push
 ```
 
-This uploads `app.toml`, `deployment.toml`, and the JavaScript sources, then
-activates the deployment. The app uses your account's LLM integration, which
-supplies `LLM_BASE_URL`. Run the same push command after editing the app to
+This uploads `app.toml`, `deployment.toml`, the JavaScript sources and the
+database migrations, then activates the deployment. The app uses your account's
+LLM integration, which supplies `LLM_BASE_URL`, and its own SQL database, which
+supplies `DATABASE_URL`. Run the same push command after editing the app to
 update it.
 
 ### 3. Open the agent
@@ -62,39 +63,58 @@ Two tools ship as examples:
 
 It is a stripped-down sibling of `apps/workflow-agent` (which adds a whole bash
 VFS, MCP, GitHub mounts, peer sessions, and deployment editing). Everything here
-is the essential skeleton: the durable loop, the stub/notification protocol, the
-multi-provider LLM client, and a web UI driven by session-event streams.
+is the essential skeleton: the durable loop, the stub input protocol, the
+session database, the multi-provider LLM client, and a web UI.
 
-Each visible tab follows one `/api/watch` SSE stream for run statuses and the
-selected session's new events. The UI reloads its views on changes, with slower
-polling as a safety net and regular polling when streaming is unavailable.
+Durable execution and the app database split the work. The workflow drives the
+loop and waits on stubs for user input; everything a session publishes (the
+transcript) and every accepted LLM exchange (the history each completion
+rebuilds its request from) is appended to the SQL integration by the
+`db_append` activity, keyed by position so a retried append inserts nothing
+twice. The UI lists and renders sessions from the database, so a transcript
+outlives its execution: once retention removes a finished execution, its
+session shows as archived.
+
+Each visible tab follows one `/api/watch` SSE stream for run statuses. Every
+append is a child execution, so it changes the session's status version and
+the UI reloads the selected transcript, with slower polling as a safety net and
+regular polling when streaming is unavailable.
 
 ```
 webhook (src/webhook/ui-api.js) ── HTTP ──> browser SPA (src/webhook/ui/shell.js)
       │  schedule / cancel / inject input / answer
       ▼
 workflow  (src/workflow/session.js)  ── the agent loop, one durable execution/session
-      │        │                    self-stubs session-events ──> UI follows them
+      │        ├── db.append ──> SQL (src/activity/db/) ──> UI reads the transcript
       │        └── ask_user ──> stub (ask-user)  ── human-in-the-loop
       ├── llm.completion   (src/activity/llm-chat.js)     ── the model
       └── tool dispatch    (src/workflow/tools.js, src/activity/fetch-url.js, ...) ── your HTTP tools
 config.discover (src/activity/config-discover.js)          ── tools + prompt + budget
 ```
 
-The contract between all of these is the WIT in `src/wit/`. The notification
-protocol — the `session-event` stream the workflow publishes and the
-`session-input` the UI injects — is defined in
-[`src/wit/deps/demo-agent_stub/stub.wit`](src/wit/deps/demo-agent_stub/stub.wit),
-the source of truth for both sides.
+The contract between all of these is the WIT in `src/wit/`. The
+`session-input` the UI injects is defined in
+[`src/wit/deps/demo-agent_stub/stub.wit`](src/wit/deps/demo-agent_stub/stub.wit);
+the `session-event` rows the workflow appends, in
+[`src/wit/deps/demo-agent_db/db.wit`](src/wit/deps/demo-agent_db/db.wit). The
+schema is in [`migrations/`](migrations).
 
 ## Running locally
 
-With Obelisk and `just` installed, configure the LLM endpoint and start the server.
+With Obelisk, [`obelisknet-local`](https://github.com/obeli-sk/obelisknet-local)
+and `just` installed (`nix develop` provides all three), configure the LLM
+endpoint and start the server.
 
 ```sh
 export LLM_BASE_URL=http://127.0.0.1:9190/v1  # discover models from the local backend
 just serve
 ```
+
+`just serve` runs `obelisknet-local sql` next to Obelisk to serve the session
+database on `DATABASE_URL=http://127.0.0.1:9198`, applying the migrations
+declared in `app.toml`. The file is where `obelisk cloud app db pull --sql`
+restores the cloud database, so a pulled copy can be browsed locally. To use
+another Hrana server, set `LOCAL_SQL=false` and `DATABASE_URL`.
 
 Open <http://localhost:9091> and start a conversation. Ask the agent to call
 `fetch_url` or try `ask_user` and answer its question inline. Use Stop to
@@ -105,8 +125,7 @@ The agent UI uses the `internal` listener. `just serve` and `just serve-mock`
 use `--dev` for local access without credentials; keep this listener on localhost.
 Both use Obelisk's default server settings. On Linux, SQLite data lives in
 `${XDG_DATA_HOME:-$HOME/.local/share}/obelisk/apps/demo-agent/sqlite/`, and logs
-go to the console. Existing runs from the previous configuration are still
-stored in the checkout's `sqlite/` directory.
+go to the console.
 The live app leaves the public `external` listener closed. The mock app exposes
 only its dummy `/demo` page there.
 Its `EXTERNAL_BASE_URL` comes from the server's `http-server-url` source, so
@@ -219,6 +238,7 @@ addresses are internal public-env sources declared in `app.toml`:
 | `TOOLS_JSON` | `[fetch_url]` | model-facing tool registry |
 | `SYSTEM_PROMPT` | built-in | base system prompt |
 | `FETCH_ALLOWED_HOST` | `https://obeli.sk` | fetch_url's allowed host pattern (wildcards allowed) |
+| `DATABASE_URL` | `obelisknet-local` locally; supplied by cloud | The session database's Hrana URL |
 | `OBELISK_API_URL` | API listener URL | Obelisk supplies the agent's own instance (UI + control) |
 | `OBELISK_UI_URL` | Web UI listener URL | Obelisk supplies browser links; ObeliskNet sets the public URL |
 
@@ -232,10 +252,11 @@ deployments against the WIT and checks them against their app policies
 (`app.toml`, `test/app.mock.toml`) without a running server. Set `LLM_BASE_URL`
 for live verification. `AGENT_MODELS` and `LLM_API_KEY` are optional.
 `just e2e` ([`scripts/e2e-mock.sh`](scripts/e2e-mock.sh)) starts
-`test/deployment.mock.toml` on a throwaway server (non-default ports and a temporary
-database, so a dev server can keep running) and drives one turn through the
-webhook API, asserting the `fetch_url` tool call succeeded and its result reached
-the final answer. No outbound network is needed.
+`test/deployment.mock.toml` on a throwaway server (non-default ports and
+temporary databases, so a dev server can keep running) and drives two turns
+through the webhook API, asserting the `fetch_url` tool call succeeded, its
+result reached the final answer, and the second turn completed from the stored
+history. No outbound network is needed.
 
 ## License
 

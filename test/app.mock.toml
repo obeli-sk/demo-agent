@@ -9,6 +9,7 @@ OBELISK_API_TOKEN = { type = "internal" }
 # Variables with a `${X:-default}` fallback in deployment.mock.toml are optional.
 [public_env]
 AGENT_MODELS = { optional = true }
+DATABASE_URL = {}
 FETCH_ALLOWED_HOST = { optional = true }
 MOCK_FETCH_URL = { optional = true }
 MAX_STEPS = { optional = true }
@@ -23,15 +24,13 @@ TOOLS_JSON = { optional = true }
 pattern = "${FETCH_ALLOWED_HOST:-${EXTERNAL_BASE_URL}}"
 methods = ["GET"]
 
-# Agent's own instance: mirrors the component grants in deployment.mock.toml. llm_chat history reads:
+# Session database (db_append, llm_chat history reads, ui-api transcript reads):
 [[outbound_http.allowed_host]]
-url_prefix = "${OBELISK_API_URL}"
+url_prefix = "${DATABASE_URL}"
 methods = ["POST"]
-url_regex_suffix = "/v1/executions/events/batch$"
-secrets = ["OBELISK_API_TOKEN"]
-replace_in = ["headers"]
+url_regex_suffix = "/v2/pipeline$"
 
-# control_cancel:
+# Agent's own instance: mirrors the component grants in deployment.mock.toml. control_cancel:
 [[outbound_http.allowed_host]]
 url_prefix = "${OBELISK_API_URL}"
 methods = ["PUT"]

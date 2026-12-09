@@ -1,30 +1,32 @@
-// Run listing (sidebar) and per-run detail assembly: normalise an execution and
-// its session-event stream into the timeline, status, and pending
-// human-gate shape the UI renders.
+// Run listing (sidebar) and per-run detail assembly: the session list and
+// transcripts come from the database, liveness from the executions' statuses.
+// A session whose execution Obelisk's retention removed stays readable as
+// archived.
 
 import {
     getExecutionLogs,
     getExecutionRecord,
-    getExecutionStatus,
-    listExecutions,
+    getExecutionStatuses,
 } from "./obelisk-api.js";
-import { loadLatestAgentState, loadResponses, parseJoinName } from "./responses.js";
-import { SESSION_STATE_LABELS, emptyMarkers, projectSessionState } from "../../shared/session-state.js";
+import { listSessions, loadTranscript, parseJoinName } from "./transcript.js";
+import { SESSION_STATE_LABELS, projectSessionState } from "../../shared/session-state.js";
 
-const WORKFLOW_FFQN = "demo-agent:workflow/workflow.run-cancellable";
+const LIST_LENGTH = 100;
 
 function pickRunState(workflowStatus) {
-    const ps = workflowStatus?.pending_state || null;
+    if (!workflowStatus) return { status: "finished", result_kind: null, join_name: "", archived: true };
+    const ps = workflowStatus.pending_state || null;
     return {
         status: ps?.status || "unknown",
         result_kind: ps?.result_kind ?? null,
         join_name: parseJoinName(ps?.join_set_id),
+        archived: false,
     };
 }
 
 function projectRun(runState, working, markers) {
     const state = projectSessionState({
-        status: runState.status,
+        status: runState.archived ? "archived" : runState.status,
         resultKind: runState.result_kind,
         joinName: runState.join_name,
         working,
@@ -35,65 +37,62 @@ function projectRun(runState, working, markers) {
 }
 
 export async function listRuns() {
-    const executions = await listExecutions(WORKFLOW_FFQN, "", false, false, 100);
-    const runs = await Promise.all(executions.map(async (e) => {
-        const id = e.execution_id;
-        const runState = pickRunState(e);
-        const latest = await loadLatestAgentState(id);
-        const working = runState.status === "blocked_by_join_set" && runState.join_name === "user" && latest.working;
+    const sessions = await listSessions(LIST_LENGTH);
+    const statuses = new Map();
+    if (sessions.length) {
+        for (const item of await getExecutionStatuses(sessions.map((s) => s.id))) {
+            statuses.set(item.execution_id, item);
+        }
+    }
+    const runs = sessions.map((session) => {
+        const runState = pickRunState(statuses.get(session.id));
+        const working = runState.status === "blocked_by_join_set" && runState.join_name === "user" && session.working;
         return {
-            id,
-            created_at: e.created_at || "",
+            id: session.id,
+            created_at: session.created_at,
             ...runState,
             working,
-            ...projectRun(runState, latest.working, latest.markers || emptyMarkers()),
+            ...projectRun(runState, session.working, session.markers),
         };
-    }));
-    // Newest first.
-    runs.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    });
     return { runs };
 }
 
 export async function detailRun(id) {
-    const [status, walk, finalResult] = await Promise.all([
-        loadStatus(id),
-        loadResponses(id),
-        loadFinalResult(id),
-    ]);
+    const [status, walk] = await Promise.all([loadStatus(id), loadTranscript(id)]);
     const started = walk.sessionStarted;
     const runState = pickRunState(status);
+    const finalResult = runState.status === "finished" && !runState.archived ? await loadFinalResult(id) : null;
     return {
         id,
         ...runState,
         ...projectRun(runState, walk.agentWorking === true, walk.markers),
-        created_at: status?.created_at || "",
+        created_at: status?.created_at || started?.created_at || "",
         backend: started?.backend || null,
         effort: started?.effort || null,
         api: started?.api || null,
         system_prompt: started?.system_prompt || null,
         transcript: {
             timeline: walk.timeline,
-            response_cursor: walk.responseCursor,
             human_input_events: walk.humanInputEvents,
             session_started: started,
-            input_offer: walk.inputOffer,
+            // An archived session has no execution left to take input.
+            input_offer: runState.archived ? null : walk.inputOffer,
             agent_working: walk.agentWorking,
         },
         final_result: finalResult,
     };
 }
 
+// The status, or null when the execution does not exist.
 async function loadStatus(id) {
-    try { return await getExecutionStatus(id); }
-    catch (_) { return null; }
+    const [status] = await getExecutionStatuses([id]);
+    return status ?? null;
 }
 
 async function loadFinalResult(id) {
-    try {
-        const status = await getExecutionStatus(id);
-        if (status?.pending_state?.status !== "finished") return null;
-        return await getExecutionRecord(id);
-    } catch (e) { return { error: String(e) }; }
+    try { return await getExecutionRecord(id); }
+    catch (e) { return { error: String(e) }; }
 }
 
 // Logs are loaded lazily from a separate endpoint because a run can have many

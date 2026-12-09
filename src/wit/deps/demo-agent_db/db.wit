@@ -1,0 +1,120 @@
+package demo-agent:db;
+
+// SOURCE OF TRUTH for what a session publishes. The workflow
+// (workflow/session.js) appends its events and accepted LLM exchanges through
+// `append`; the web UI reads the `events` table to render the transcript
+// (webhook/lib/transcript.js) and the LLM activity reads `llm_history` to
+// rebuild the conversation (activity/llm-history.js). Changing an event shape
+// here is the one edit that ripples to both sides.
+interface sessions {
+  // ----- events: what the session publishes about its own progress -----
+
+  record session-started-event {
+    protocol-version: u32,
+    prompt: string,
+    backend: string,
+    effort: string,
+    api: string,
+    system-prompt: string,
+  }
+
+  // A fresh user-input offer is open: its execution-id is the
+  // demo-agent:stub/stub.injection execution the UI fulfils to inject a prompt
+  // or an interrupt.
+  record input-offered-event {
+    execution-id: string,
+    turn-index: u64,
+  }
+
+  record agent-status-event {
+    working: bool,
+    turn-index: u64,
+  }
+
+  record user-message-event {
+    id: string,
+    text: string,
+    turn-index: u64,
+  }
+
+  record assistant-reply-event {
+    // JSON array of provider-neutral assistant blocks (text + tool_use).
+    content-json: string,
+    turn-index: u64,
+    // The per-turn model-invocation index (1-based); with turn-index and the
+    // in-reply tool-call id it uniquely identifies a step and its results.
+    step: u64,
+    duration-milliseconds: u64,
+    turn-complete: bool,
+  }
+
+  record agent-error-event {
+    id: string,
+    text: string,
+    turn-index: u64,
+  }
+
+  // A model tool call blocked on the human: `ask_user` published this question
+  // and is waiting for an answer (see the `ask-user` func below).
+  record human-input-requested-event {
+    execution-id: string,
+    question: string,
+    turn-index: u64,
+  }
+
+  record human-input-resolved-event {
+    execution-id: string,
+    turn-index: u64,
+  }
+
+  variant tool-output {
+    // JSON text the tool activity returned (or ask_user's answer).
+    ok(string),
+    error(string),
+  }
+
+  record tool-result-event {
+    // The originating tool_use id.
+    id: string,
+    // The tool name, so the UI can label a generic result without decoding it.
+    name: string,
+    output: tool-output,
+    turn-index: u64,
+    step: u64,
+    duration-milliseconds: u64,
+  }
+
+  variant session-event {
+    session-started(session-started-event),
+    input-offered(input-offered-event),
+    agent-status(agent-status-event),
+    user-message(user-message-event),
+    assistant-reply(assistant-reply-event),
+    agent-error(agent-error-event),
+    human-input-requested(human-input-requested-event),
+    human-input-resolved(human-input-resolved-event),
+    tool-result(tool-result-event),
+  }
+
+  // One accepted LLM call: the messages sent since the previous one and the
+  // assistant reply, both JSON arrays.
+  record history-entry {
+    delta-json: string,
+    content-json: string,
+  }
+
+  // Appends `events` as rows `first-seq`, `first-seq + 1`, ... and `history`
+  // as entries `first-history-index`, ... of the session. Rows that already
+  // exist are kept, so a retried call changes nothing.
+  append: func(
+    session-id: string,
+    first-seq: u64,
+    events: list<session-event>,
+    first-history-index: u32,
+    history: list<history-entry>,
+  ) -> result<_, string>;
+}
+
+world exports {
+  export sessions;
+}

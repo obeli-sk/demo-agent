@@ -50,16 +50,14 @@ wit = "src/wit"
 location = "src/activity/llm-chat-mock.js"
 exec.lock_expiry.seconds = 30
 env_vars = [
-  { key = "OBELISK_API_URL", value = "${OBELISK_API_URL}" },
   { key = "MOCK_FETCH_URL", value = "${MOCK_FETCH_URL:-}" },
   "EXTERNAL_BASE_URL",
+  "DATABASE_URL",
 ]
 [[activity_js.allowed_host]]
-url_prefix = "${OBELISK_API_URL}"
+url_prefix = "${DATABASE_URL}"
 methods = ["POST"]
-url_regex_suffix = "/v1/executions/events/batch$"
-secrets = ["OBELISK_API_TOKEN"]
-replace_in = ["headers"]
+url_regex_suffix = "/v2/pipeline$"
 
 # --- Example tool: fetch_url --------------------------------------------------
 [[activity_js]]
@@ -112,15 +110,23 @@ url_regex_suffix = "/v1/executions/E_[^/]+/status$"
 secrets = ["OBELISK_API_TOKEN"]
 replace_in = ["headers"]
 
-# --- Stub interface -----------------------------------------------------------
+# --- Session database ----------------------------------------------------------
+[[activity_js]]
+name = "db_append"
+ffqn = "demo-agent:db/sessions.append"
+wit = "src/wit"
+location = "src/activity/db/append.js"
+exec.lock_expiry.seconds = 10
+env_vars = ["DATABASE_URL"]
+[[activity_js.allowed_host]]
+url_prefix = "${DATABASE_URL}"
+methods = ["POST"]
+url_regex_suffix = "/v2/pipeline$"
+
+# --- Stub interface: the input channel ----------------------------------------
 [[activity_stub]]
 name = "stub_injection"
 ffqn = "demo-agent:stub/stub.injection"
-wit = "src/wit"
-
-[[activity_stub]]
-name = "stub_record_output"
-ffqn = "demo-agent:stub/stub.record-output"
 wit = "src/wit"
 
 [[activity_stub]]
@@ -167,7 +173,12 @@ env_vars = [
   { key = "OBELISK_API_URL", value = "${OBELISK_API_URL}" },
   { key = "OBELISK_UI_URL", value = "${OBELISK_UI_URL}" },
   { key = "AGENT_MODELS", value = '${AGENT_MODELS:-[{"id":"mock","label":"mock LLM","api_type":"mock"}]}' },
+  "DATABASE_URL",
 ]
+[[webhook_endpoint_js.allowed_host]]
+url_prefix = "${DATABASE_URL}"
+methods = ["POST"]
+url_regex_suffix = "/v2/pipeline$"
 [[webhook_endpoint_js.allowed_host]]
 url_prefix = "${OBELISK_API_URL}"
 methods = ["GET"]

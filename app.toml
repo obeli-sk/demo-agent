@@ -3,6 +3,13 @@ app_name = "demo_agent"
 [cloud.integrations]
 llm = { type = "llm", env = "LLM_BASE_URL" }
 
+# The session database in the cloud, migrated before the app starts. Locally
+# `just serve` runs `obelisknet-local sql`, which serves the same migrations.
+[cloud.integrations.db]
+type = "sql"
+env = "DATABASE_URL"
+migrations = { dir = "migrations" }
+
 [secrets]
 # LLM endpoint bearer (unset for a keyless local backend).
 LLM_API_KEY = { optional = true }
@@ -13,6 +20,7 @@ OBELISK_API_TOKEN = { type = "internal" }
 # Variables with a `${X:-default}` fallback in deployment.toml are optional.
 [public_env]
 AGENT_MODELS = { optional = true }
+DATABASE_URL = {}
 FETCH_ALLOWED_HOST = { optional = true }
 LLM_BASE_URL = {}
 MAX_STEPS = { optional = true }
@@ -28,15 +36,13 @@ TOOLS_JSON = { optional = true }
 pattern = "${FETCH_ALLOWED_HOST:-https://obeli.sk}"
 methods = ["GET"]
 
-# Agent's own instance: mirrors the component grants in deployment.toml. llm_chat history reads:
+# Session database (db_append, llm_chat history reads, ui-api transcript reads):
 [[outbound_http.allowed_host]]
-url_prefix = "${OBELISK_API_URL}"
+url_prefix = "${DATABASE_URL}"
 methods = ["POST"]
-url_regex_suffix = "/v1/executions/events/batch$"
-secrets = ["OBELISK_API_TOKEN"]
-replace_in = ["headers"]
+url_regex_suffix = "/v2/pipeline$"
 
-# control_cancel:
+# Agent's own instance: mirrors the component grants in deployment.toml. control_cancel:
 [[outbound_http.allowed_host]]
 url_prefix = "${OBELISK_API_URL}"
 methods = ["PUT"]

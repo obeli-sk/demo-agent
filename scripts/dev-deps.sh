@@ -8,3 +8,4 @@ cd "$(dirname "$0")/.."
 
 rm -f dev-deps.txt
 obelisk --version >> dev-deps.txt
+obelisknet-local --version >> dev-deps.txt

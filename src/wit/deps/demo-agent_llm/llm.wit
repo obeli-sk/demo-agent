@@ -1,7 +1,8 @@
 package demo-agent:llm;
 
-// Each call carries new messages and the accepted LLM execution IDs.
-// The activity reconstructs history and uses the wire API in AGENT_MODELS.
+// Each call carries the messages since the previous accepted call; the activity
+// prepends the session's first `history-length` entries of `llm_history` (see
+// demo-agent:db/sessions) and uses the wire API in AGENT_MODELS.
 interface chat {
   record completion-reply {
     // JSON array of assistant blocks (text + tool_use).
@@ -25,7 +26,8 @@ interface chat {
     tools-json: string,
     model: string,
     effort: string,
-    history-ids: list<string>,
+    session-id: string,
+    history-length: u32,
     // Empty selects the model's configured API.
     api: string,
   ) -> result<completion-result, string>;

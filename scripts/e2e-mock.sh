@@ -36,8 +36,8 @@ unset FETCH_ALLOWED_HOST MOCK_FETCH_URL DATABASE_URL LLM_BASE_URL LOCAL_INTEGRAT
 DEMO_BASE="http://127.0.0.1:${DEMO_PORT}"
 
 # Integrations with a fresh session database on their own ports, so a dev `just serve` can keep running.
-OBELISKNET_SQL_LISTEN="127.0.0.1:${SQL_PORT}" OBELISKNET_SQL_DB="$TMP/sessions.db" \
-    OBELISKNET_LLM_LISTEN="127.0.0.1:${LLM_PORT}" ./scripts/with-integrations.sh \
+OBELISKNET_LOCAL_SQL_LISTEN="127.0.0.1:${SQL_PORT}" OBELISKNET_LOCAL_SQL_DB="$TMP/sessions.db" \
+    OBELISKNET_LOCAL_LLM_LISTEN="127.0.0.1:${LLM_PORT}" ./scripts/with-integrations.sh \
     bash test/run-mock.sh server run --dev --server-config "$TMP/server.toml" > "$TMP/server.log" 2>&1 &
 SERVER_PID=$!
 WATCH_PID=""

@@ -1,7 +1,7 @@
 default: serve
 
 # Run the agent. `obelisknet-local serve` provides the session database and the LLM
-# integration in front of OBELISKNET_LLM_BASE_URL (see .envrc-example / the README;
+# integration in front of OBELISKNET_LOCAL_LLM_BASE_URL (see .envrc-example / the README;
 # scripts/with-integrations.sh, LOCAL_INTEGRATIONS=false keeps DATABASE_URL and
 # LLM_BASE_URL as set). JS components need no build step.
 serve:
@@ -12,7 +12,7 @@ serve:
 # provider. See src/activity/llm-chat-mock.js.
 # Its sessions live apart from `just serve`'s, under the mock app's data dir.
 serve-mock:
-  OBELISKNET_SQL_DB=${OBELISKNET_SQL_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/obelisk/apps/demo-agent/sql/app.sqlite} ./scripts/with-integrations.sh bash test/run-mock.sh server run --dev
+  OBELISKNET_LOCAL_SQL_DB=${OBELISKNET_LOCAL_SQL_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/obelisk/apps/demo-agent/sql/app.sqlite} ./scripts/with-integrations.sh bash test/run-mock.sh server run --dev
 
 # Compile, link and policy-check both deployments
 verify:

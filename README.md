@@ -106,8 +106,8 @@ and `just` installed (`nix develop` provides all three), configure the LLM
 endpoint and start the server.
 
 ```sh
-export OBELISKNET_LLM_BASE_URL=https://openrouter.ai/api/v1  # any OpenAI- or Anthropic-compatible endpoint
-export OBELISKNET_LLM_API_KEY=...                            # if the endpoint needs one
+export OBELISKNET_LOCAL_LLM_BASE_URL=https://openrouter.ai/api/v1  # any OpenAI- or Anthropic-compatible endpoint
+export OBELISKNET_LOCAL_LLM_API_KEY=...                            # if the endpoint needs one
 just serve
 ```
 
@@ -117,7 +117,7 @@ integrations declared in `app.toml` on the cloud's ports: the session database o
 `app.toml` (the file is where `obelisk cloud app db pull --sql` restores the
 cloud database, so a pulled copy can be browsed locally), and the LLM
 integration on `LLM_BASE_URL=http://127.0.0.1:9190/v1` in front of
-`OBELISKNET_LLM_BASE_URL`. To use services of your own instead, set
+`OBELISKNET_LOCAL_LLM_BASE_URL`. To use services of your own instead, set
 `LOCAL_INTEGRATIONS=false` with `DATABASE_URL` and `LLM_BASE_URL`.
 
 Open <http://localhost:9091> and start a conversation. Ask the agent to call
@@ -170,9 +170,9 @@ advertises in the model list's `obelisk_apis` applies, else OpenAI chat
 completions. The mock deployment lists its one mock model from the dummy
 `demo_page` webhook.
 
-Locally, `OBELISKNET_LLM_BASE_URL` names the provider behind the integration:
+Locally, `OBELISKNET_LOCAL_LLM_BASE_URL` names the provider behind the integration:
 [OpenRouter](https://openrouter.ai) (`https://openrouter.ai/api/v1` with
-`OBELISKNET_LLM_API_KEY`), any OpenAI/Anthropic-compatible endpoint (vLLM,
+`OBELISKNET_LOCAL_LLM_API_KEY`), any OpenAI/Anthropic-compatible endpoint (vLLM,
 Ollama, the provider directly), or the sibling
 [`agent-backed-llm-server`](https://github.com/obeli-sk/agent-backed-llm-server)
 at `http://127.0.0.1:9290/v1`.

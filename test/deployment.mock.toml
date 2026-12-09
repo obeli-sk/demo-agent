@@ -2,9 +2,9 @@
 #
 # Identical to deployment.toml EXCEPT the `llm_chat` component points at
 # src/activity/llm-chat-mock.js (a scripted, network-free stand-in) instead of the
-# real multi-provider client, the webhook's AGENT_MODELS defaults to a mock
-# entry, and a dummy `demo_page` webhook serves `/demo` as the fetch_url target
-# (so no outbound network is needed). Run it with `just serve-mock` to see the
+# real multi-provider client, and a dummy `demo_page` webhook serves `/demo` as
+# the fetch_url target and `/models` as the webhook's LLM integration, listing the
+# one `mock` model (so no outbound network is needed). Run it with `just serve-mock` to see the
 # whole loop drive a turn: a fetch_url tool call, its real durable result, then a
 # final answer, with NO LLM endpoint, key, or catalog. Everything else should
 # stay in parity with deployment.toml.
@@ -167,14 +167,18 @@ routes = [
   { methods = ["POST"], route = "/api/cancel/:execution-id" },
   { methods = ["POST"], route = "/api/input/:execution-id" },
 ]
-# AGENT_MODELS defaults to a mock entry here (in deployment.toml it is required)
-# so the mock demo needs no environment at all.
+# The model list comes from the dummy `demo_page` webhook (in deployment.toml
+# from the LLM integration), so the mock demo needs no environment at all.
 env_vars = [
   { key = "OBELISK_API_URL", value = "${OBELISK_API_URL}" },
   { key = "OBELISK_UI_URL", value = "${OBELISK_UI_URL}" },
-  { key = "AGENT_MODELS", value = '${AGENT_MODELS:-[{"id":"mock","label":"mock LLM","api_type":"mock"}]}' },
+  { key = "LLM_BASE_URL", value = "${EXTERNAL_BASE_URL}" },
   "DATABASE_URL",
 ]
+[[webhook_endpoint_js.allowed_host]]
+url_prefix = "${EXTERNAL_BASE_URL}"
+methods = ["GET"]
+url_regex_suffix = "/models$"
 [[webhook_endpoint_js.allowed_host]]
 url_prefix = "${DATABASE_URL}"
 methods = ["POST"]
@@ -194,9 +198,10 @@ secrets = ["OBELISK_API_TOKEN"]
 replace_in = ["headers"]
 
 # --- Dummy fetch target (mock only) -------------------------------------------
-# What the mock LLM's fetch_url call GETs, so the demo needs no outbound network.
+# What the mock LLM's fetch_url call GETs, and the model list of the UI, so the demo
+# needs no outbound network.
 [[webhook_endpoint_js]]
 name = "demo_page"
 location = "src/webhook/demo-page.js"
 http_server = "external"
-routes = [{ methods = ["GET"], route = "/demo" }]
+routes = [{ methods = ["GET"], route = "/demo" }, { methods = ["GET"], route = "/models" }]

@@ -41,11 +41,10 @@ ${TOOLS_JSON:-[
 ]
 
 # --- LLM endpoint: multi-provider client --------------------------------------
-# The only way the agent talks to a model. GET <LLM_BASE_URL>/models supplies the catalog;
-# AGENT_MODELS is an optional fallback; each entry routes to a wire API (anthropic-messages,
-# openai-chat-completions, openai-responses) under the shared LLM_BASE_URL
-# (the API base URL including its version path, e.g. "https://openrouter.ai/api/v1"; also the
-# allowed_host url_prefix), with the LLM_API_KEY secret when configured.
+# The only way the agent talks to a model. LLM_BASE_URL is the LLM integration (`obelisknet-local
+# serve` locally), including its version path; GET <LLM_BASE_URL>/models lists its models, `default`
+# first when configured, and each one routes to a wire API (anthropic-messages,
+# openai-chat-completions, openai-responses). The integration holds the provider key.
 [[activity_js]]
 name = "llm_chat"
 ffqn = "demo-agent:llm/chat.completion"
@@ -54,7 +53,6 @@ location = "src/activity/llm-chat.js"
 exec.lock_expiry.minutes = 10
 max_retries = 3
 env_vars = [
-  { key = "AGENT_MODELS", value = "${AGENT_MODELS:-[]}" },
   { key = "LLM_BASE_URL", value = "${LLM_BASE_URL}" },
   "DATABASE_URL",
 ]
@@ -66,14 +64,10 @@ url_regex_suffix = "/v2/pipeline$"
 url_prefix = "${LLM_BASE_URL}"
 methods = ["GET"]
 url_regex_suffix = "/models$"
-secrets = [{ name = "LLM_API_KEY", optional = true }]
-replace_in = ["headers"]
 [[activity_js.allowed_host]]
 url_prefix = "${LLM_BASE_URL}"
 methods = ["POST"]
-url_regex_suffix = "(/[^/]+)*/(messages|chat/completions|responses)$"
-secrets = [{ name = "LLM_API_KEY", optional = true }]
-replace_in = ["headers"]
+url_regex_suffix = "/(messages|chat/completions|responses)$"
 
 # --- Example tool: fetch_url --------------------------------------------------
 # The model-facing HTTP GET tool. Signature is the generic tool contract:
@@ -198,7 +192,6 @@ routes = [
 env_vars = [
   { key = "OBELISK_API_URL", value = "${OBELISK_API_URL}" },
   { key = "OBELISK_UI_URL", value = "${OBELISK_UI_URL}" },
-  { key = "AGENT_MODELS", value = "${AGENT_MODELS:-[]}" },
   { key = "LLM_BASE_URL", value = "${LLM_BASE_URL}" },
   "DATABASE_URL",
 ]
@@ -227,5 +220,3 @@ replace_in = ["headers"]
 url_prefix = "${LLM_BASE_URL}"
 methods = ["GET"]
 url_regex_suffix = "/models$"
-secrets = [{ name = "LLM_API_KEY", optional = true }]
-replace_in = ["headers"]

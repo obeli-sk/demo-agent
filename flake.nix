@@ -9,7 +9,8 @@
         flake-utils.follows = "flake-utils";
       };
     };
-    # `obelisknet-local sql` serves the session database (`just serve`, e2e).
+    # `obelisknet-local serve` provides the session database and the LLM integration
+    # (`just serve`, e2e).
     obelisknet-local = {
       url = "github:obeli-sk/obelisknet-local";
       inputs = {

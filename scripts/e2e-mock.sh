@@ -6,7 +6,7 @@
 # Usage: ./scripts/e2e-mock.sh
 # Requires: obelisk, obelisknet-local, curl, jq (via `nix develop`). fetch_url targets the dummy /demo webhook.
 # Ports default to non-standard ones so a local dev server can keep running;
-# override with E2E_API_PORT, E2E_WEBUI_PORT, E2E_WEBHOOK_PORT, E2E_SQL_PORT.
+# override with E2E_API_PORT, E2E_WEBUI_PORT, E2E_WEBHOOK_PORT, E2E_SQL_PORT, E2E_LLM_PORT.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,6 +16,7 @@ WEBUI_PORT="${E2E_WEBUI_PORT:-18080}"
 WEBHOOK_PORT="${E2E_WEBHOOK_PORT:-19090}"
 DEMO_PORT="$((WEBHOOK_PORT + 1))"
 SQL_PORT="${E2E_SQL_PORT:-19198}"
+LLM_PORT="${E2E_LLM_PORT:-19190}"
 TIMEOUT_SECS="${E2E_TIMEOUT_SECS:-60}"
 WEBHOOK="http://127.0.0.1:${WEBHOOK_PORT}"
 
@@ -31,11 +32,12 @@ http_server.external.public_url = "http://127.0.0.1:${DEMO_PORT}/"
 directory = "$TMP/sqlite"
 EOF
 
-unset FETCH_ALLOWED_HOST MOCK_FETCH_URL DATABASE_URL
+unset FETCH_ALLOWED_HOST MOCK_FETCH_URL DATABASE_URL LLM_BASE_URL LOCAL_INTEGRATIONS
 DEMO_BASE="http://127.0.0.1:${DEMO_PORT}"
 
-# A fresh session database on its own port, so a dev `just serve` can keep running.
-SQL_LISTEN="127.0.0.1:${SQL_PORT}" SQL_DB="$TMP/sessions.db" ./scripts/with-sql.sh \
+# Integrations with a fresh session database on their own ports, so a dev `just serve` can keep running.
+OBELISKNET_SQL_LISTEN="127.0.0.1:${SQL_PORT}" OBELISKNET_SQL_DB="$TMP/sessions.db" \
+    OBELISKNET_LLM_LISTEN="127.0.0.1:${LLM_PORT}" ./scripts/with-integrations.sh \
     bash test/run-mock.sh server run --dev --server-config "$TMP/server.toml" > "$TMP/server.log" 2>&1 &
 SERVER_PID=$!
 WATCH_PID=""
@@ -64,6 +66,11 @@ until curl -sf "$WEBHOOK/api/models" > /dev/null; do
     ((SECONDS < deadline)) || fail "server not ready within ${TIMEOUT_SECS}s"
     sleep 1
 done
+
+# The picker lists the mock model, served by the dummy page as the mock's LLM integration.
+MODELS="$(curl -sf "$WEBHOOK/api/models")"
+jq -e '.models == [{id: "mock", label: "mock LLM", api_type: "openai-chat-completions", apis: []}]' <<<"$MODELS" >/dev/null \
+    || fail "unexpected models: $MODELS"
 
 PUBLIC_STATUS="$(curl -s -o /dev/null -w '%{http_code}' "$DEMO_BASE/api/models")"
 [[ "$PUBLIC_STATUS" == 404 ]] || fail "agent UI leaked onto the public listener: $PUBLIC_STATUS"

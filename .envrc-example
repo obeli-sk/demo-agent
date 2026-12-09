@@ -1,12 +1,12 @@
 use flake .
 
-# Local backend: models are discovered from GET $LLM_BASE_URL/models.
-export LLM_BASE_URL=http://127.0.0.1:9190/v1
-
-# OpenRouter with an optional fallback catalog (see README "LLM endpoint"):
-# export AGENT_MODELS="$(cat models.openrouter.json)"
-# export LLM_BASE_URL="https://openrouter.ai/api/v1"
-# export LLM_API_KEY="..."
+# The provider behind the LLM integration of `obelisknet-local serve` (`just serve`), which
+# the agent reaches on LLM_BASE_URL=http://127.0.0.1:9190/v1.
+export OBELISKNET_LLM_BASE_URL="https://openrouter.ai/api/v1"
+# export OBELISKNET_LLM_API_KEY="..."
+# Other settings of the integration (default model, API rules): obelisknet-local README.
+## agent-backed-llm-server (Claude and Codex subscriptions)
+# export OBELISKNET_LLM_BASE_URL="http://127.0.0.1:9290/v1"
 
 # Optional session config (defaults live in deployment.toml):
 # export MAX_STEPS=10

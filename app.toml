@@ -4,22 +4,19 @@ app_name = "demo_agent"
 llm = { type = "llm", env = "LLM_BASE_URL" }
 
 # The session database in the cloud, migrated before the app starts. Locally
-# `just serve` runs `obelisknet-local sql`, which serves the same migrations.
+# `just serve` runs `obelisknet-local serve`, which serves the same migrations.
 [cloud.integrations.db]
 type = "sql"
 env = "DATABASE_URL"
 migrations = { dir = "migrations" }
 
 [secrets]
-# LLM endpoint bearer (unset for a keyless local backend).
-LLM_API_KEY = { optional = true }
 # The agent's own Obelisk instance: used by the UI (read polling) and the
 # control activities (cancel/stub).
 OBELISK_API_TOKEN = { type = "internal" }
 
 # Variables with a `${X:-default}` fallback in deployment.toml are optional.
 [public_env]
-AGENT_MODELS = { optional = true }
 DATABASE_URL = {}
 FETCH_ALLOWED_HOST = { optional = true }
 LLM_BASE_URL = {}
@@ -74,20 +71,17 @@ url_regex_suffix = "/v1/executions"
 secrets = ["OBELISK_API_TOKEN"]
 replace_in = ["headers"]
 
-# LLM server: model discovery, then the chat APIs under an optional per-model path.
+# The LLM integration (`obelisknet-local serve` when local), which holds the provider key:
+# its model list, then the chat APIs.
 [[outbound_http.allowed_host]]
 url_prefix = "${LLM_BASE_URL}"
 methods = ["GET"]
 url_regex_suffix = "/models$"
-secrets = ["LLM_API_KEY"]
-replace_in = ["headers"]
 
 [[outbound_http.allowed_host]]
 url_prefix = "${LLM_BASE_URL}"
 methods = ["POST"]
-url_regex_suffix = "(/[^/]+)*/(messages|chat/completions|responses)$"
-secrets = ["LLM_API_KEY"]
-replace_in = ["headers"]
+url_regex_suffix = "/(messages|chat/completions|responses)$"
 
 [[outbound_http.allowed_host]]
 url_prefix = "${OBELISK_API_URL}"

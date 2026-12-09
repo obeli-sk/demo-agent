@@ -106,15 +106,19 @@ and `just` installed (`nix develop` provides all three), configure the LLM
 endpoint and start the server.
 
 ```sh
-export LLM_BASE_URL=http://127.0.0.1:9190/v1  # discover models from the local backend
+export OBELISKNET_LLM_BASE_URL=https://openrouter.ai/api/v1  # any OpenAI- or Anthropic-compatible endpoint
+export OBELISKNET_LLM_API_KEY=...                            # if the endpoint needs one
 just serve
 ```
 
-`just serve` runs `obelisknet-local sql` next to Obelisk to serve the session
-database on `DATABASE_URL=http://127.0.0.1:9198`, applying the migrations
-declared in `app.toml`. The file is where `obelisk cloud app db pull --sql`
-restores the cloud database, so a pulled copy can be browsed locally. To use
-another Hrana server, set `LOCAL_SQL=false` and `DATABASE_URL`.
+`just serve` runs `obelisknet-local serve` next to Obelisk. It serves the
+integrations declared in `app.toml` on the cloud's ports: the session database on
+`DATABASE_URL=http://127.0.0.1:9198`, applying the migrations declared in
+`app.toml` (the file is where `obelisk cloud app db pull --sql` restores the
+cloud database, so a pulled copy can be browsed locally), and the LLM
+integration on `LLM_BASE_URL=http://127.0.0.1:9190/v1` in front of
+`OBELISKNET_LLM_BASE_URL`. To use services of your own instead, set
+`LOCAL_INTEGRATIONS=false` with `DATABASE_URL` and `LLM_BASE_URL`.
 
 Open <http://localhost:9091> and start a conversation. Ask the agent to call
 `fetch_url` or try `ask_user` and answer its question inline. Use Stop to
@@ -152,39 +156,26 @@ the fastest way to see the architecture end to end, and it documents the
 
 ## LLM endpoint
 
-Local runs require `LLM_BASE_URL`. Cloud deployment supplies the URL from
-the account's `llm` integration declared in `app.toml`, overriding local values.
+The agent talks to models only through the LLM integration at `LLM_BASE_URL`
+(including the version path, as OpenAI SDKs expect): the account's `llm`
+integration declared in `app.toml` in the cloud, `obelisknet-local serve`
+locally. The integration holds the provider key, so the agent sends none.
 
-One endpoint serves the whole catalog: the fallback JSON catalog `AGENT_MODELS`
-(optional), the base URL `LLM_BASE_URL` (including the version path, as OpenAI
-SDKs expect), and an optional bearer token `LLM_API_KEY`. Each
-catalog entry is `{ id, label, api_type, path?, wire_model, max_tokens? }`, where
-`api_type` is `anthropic-messages`, `openai-chat-completions`, or
-`openai-responses`.
+The model picker and the LLM activity list models from
+`GET <LLM_BASE_URL>/models`. The list starts with `default`, the account's
+default model, when one is configured. The UI's api picker can choose the API
+per session (`anthropic-messages`, `openai-chat-completions` or
+`openai-responses`); without a choice the first supported API the integration
+advertises in the model list's `obelisk_apis` applies, else OpenAI chat
+completions. The mock deployment lists its one mock model from the dummy
+`demo_page` webhook.
 
-The model picker and LLM activity first try `GET <LLM_BASE_URL>/models`,
-using `LLM_API_KEY` when configured. A nonempty response supplies the models;
-matching configured entries keep their aliases, adapters, provider paths, and
-token limits. Advertised defaults appear first. The UI's api picker can
-choose the API per session; without a choice the catalog `api_type` applies,
-then the first supported API the Obelisk LLM gateway advertises in the model
-list's `obelisk_apis`, else OpenAI chat completions. Existing sessions can still resolve configured aliases omitted
-from discovery. If discovery is unavailable, empty, or malformed, both consumers
-fall back to `AGENT_MODELS`. No catalog is required when discovery succeeds.
-The mock deployment keeps its configured mock model and makes no discovery call.
-
-The local endpoint is the sibling
+Locally, `OBELISKNET_LLM_BASE_URL` names the provider behind the integration:
+[OpenRouter](https://openrouter.ai) (`https://openrouter.ai/api/v1` with
+`OBELISKNET_LLM_API_KEY`), any OpenAI/Anthropic-compatible endpoint (vLLM,
+Ollama, the provider directly), or the sibling
 [`agent-backed-llm-server`](https://github.com/obeli-sk/agent-backed-llm-server)
-at `http://127.0.0.1:9190/v1`. Its discovery endpoint supplies the model catalog; no local
-fallback file is needed.
-
-For [OpenRouter](https://openrouter.ai), set `LLM_BASE_URL=https://openrouter.ai/api/v1`
-and `LLM_API_KEY`. Discovery works there; an optional fallback
-catalog ships as `AGENT_MODELS="$(cat models.openrouter.json)"`.
-
-Any OpenAI/Anthropic-compatible endpoint (vLLM, Ollama, the provider directly)
-works: point `LLM_BASE_URL` at it and configure `AGENT_MODELS` when its discovery
-endpoint is unavailable or its models need a different adapter.
+at `http://127.0.0.1:9290/v1`.
 
 ## Adding a tool
 
@@ -231,9 +222,7 @@ addresses are internal public-env sources declared in `app.toml`:
 
 | Var | Default | Meaning |
 |-----|---------|---------|
-| `AGENT_MODELS` | `[]` | Fallback LLM catalog JSON |
-| `LLM_BASE_URL` | required locally; supplied by cloud | LLM base URL including the version path, e.g. `https://openrouter.ai/api/v1` |
-| `LLM_API_KEY` | unset | Bearer token for LLM endpoints that require one |
+| `LLM_BASE_URL` | `obelisknet-local` locally; supplied by cloud | The LLM integration's URL including the version path |
 | `MAX_STEPS` | `10` | model invocations per turn |
 | `TOOLS_JSON` | `[fetch_url]` | model-facing tool registry |
 | `SYSTEM_PROMPT` | built-in | base system prompt |
@@ -250,7 +239,7 @@ addresses are internal public-env sources declared in `app.toml`:
 (`src/activity/fetch-url.test.js`). `just verify` compiles and links both
 deployments against the WIT and checks them against their app policies
 (`app.toml`, `test/app.mock.toml`) without a running server. Set `LLM_BASE_URL`
-for live verification. `AGENT_MODELS` and `LLM_API_KEY` are optional.
+for live verification.
 `just e2e` ([`scripts/e2e-mock.sh`](scripts/e2e-mock.sh)) starts
 `test/deployment.mock.toml` on a throwaway server (non-default ports and
 temporary databases, so a dev server can keep running) and drives two turns

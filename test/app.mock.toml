@@ -1,4 +1,4 @@
-# App policy for deployment.mock.toml: app.toml without the LLM secret, catalog and grant.
+# App policy for deployment.mock.toml: app.toml without the LLM integration and its grant.
 
 app_name = "demo-agent"
 public_http_servers = ["external"]
@@ -8,7 +8,6 @@ OBELISK_API_TOKEN = { type = "internal" }
 
 # Variables with a `${X:-default}` fallback in deployment.mock.toml are optional.
 [public_env]
-AGENT_MODELS = { optional = true }
 DATABASE_URL = {}
 FETCH_ALLOWED_HOST = { optional = true }
 MOCK_FETCH_URL = { optional = true }

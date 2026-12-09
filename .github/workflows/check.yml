@@ -93,7 +93,6 @@ jobs:
       # Verify that the live deployment accepts an LLM endpoint without a key.
       - name: obelisk server verify
         env:
-          AGENT_MODELS: "[]"
           LLM_BASE_URL: "http://127.0.0.1:9190/v1"
         run: nix develop --command just verify
 

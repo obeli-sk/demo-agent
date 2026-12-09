@@ -31,6 +31,7 @@ test:
   node --test src/shared/model-catalog.test.js
   node --test src/activity/fetch-url.test.js
   node --test src/activity/llm-chat-mock.test.js
+  node --test src/activity/llm-chat-cache.test.js
   node --test src/webhook/ui/shell.test.js
   node --test src/webhook/lib/watch.test.js
   node --test src/activity/llm-history.test.js

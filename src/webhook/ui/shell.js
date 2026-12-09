@@ -118,7 +118,7 @@ const SHELL_HTML = `<!doctype html>
           <option value="high">high</option>
         </select>
         <select id="api" title="LLM API the endpoint speaks">
-          <option value="">api: default</option>
+          <option value="">pre-selected: default</option>
           <option value="openai-chat-completions">chat completions</option>
           <option value="openai-responses">responses</option>
           <option value="anthropic-messages">anthropic messages</option>
@@ -192,7 +192,7 @@ async function loadModels() {
     if (!option) return;
     var model = (data.models || []).find(function (m) { return m.id === sel.value; });
     var api = model && options.find(function (o) { return o.value && o.value === model.api_type; });
-    option.textContent = "api: " + (api ? api.textContent : "default");
+    option.textContent = "pre-selected: " + (api ? api.textContent : "default");
   }
   sel.onchange = showDefaultApi;
   showDefaultApi();

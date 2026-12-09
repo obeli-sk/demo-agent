@@ -82,6 +82,9 @@ const SHELL_HTML = `<!doctype html>
   .dot { width:.55em; height:.55em; border-radius:50%; background:var(--warn); animation:pulse 1s infinite; }
   @keyframes pulse { 0%,100%{opacity:.3} 50%{opacity:1} }
   .empty { color:var(--muted); padding:3rem 2rem; text-align:center; }
+  .stuck-banner { display:block; margin:.6rem 1rem 0; padding:.5rem .7rem; border:1px solid #f3cccc; background:var(--err-bg); color:var(--err); border-radius:4px; font-size:.82em; text-decoration:none; }
+  .stuck-banner:hover { text-decoration:underline; }
+  .stuck-notice { margin:0 0 1rem; padding:.7rem .9rem; border:1px solid #f3cccc; background:var(--err-bg); color:var(--err); border-radius:4px; font-size:.9em; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -91,6 +94,7 @@ const SHELL_HTML = `<!doctype html>
     <h1>demo-agent</h1>
     <button id="new-convo">New conversation</button>
   </header>
+  <a class="stuck-banner" id="stuck-banner" target="_blank" rel="noopener" hidden></a>
   <div id="runs"></div>
 </aside>
 <main>
@@ -149,6 +153,9 @@ var toolCardSeq = 0;
 // execution page in the Obelisk web UI.
 var OBELISK_UI_URL = "__OBELISK_UI_URL__";
 function execLink(id) { return OBELISK_UI_URL + "/execution/" + encodeURIComponent(id); }
+// The web UI's execution list filtered to executions whose upgrade failed.
+var UPGRADE_FAILED_LINK = OBELISK_UI_URL
+  + "/execution/list?show_derived=true&show_webhooks=true&upgrade=upgrade_failed";
 function el(id) { return document.getElementById(id); }
 function esc(s) {
   return String(s == null ? "" : s)
@@ -203,9 +210,22 @@ async function loadRuns() {
   try {
     var data = await api("GET", "/api/runs");
     state.runs = data.runs || [];
+    renderStuckBanner(data.upgrade_failed);
     renderRuns();
     ensureWatch();
   } catch (e) { /* transient */ }
+}
+// Stuck executions include webhooks and children that are not sessions, so the
+// count comes from the server rather than from the listed runs.
+function renderStuckBanner(info) {
+  var banner = el("stuck-banner");
+  var count = (info && info.count) || 0;
+  banner.hidden = count === 0;
+  if (count === 0) return;
+  banner.href = UPGRADE_FAILED_LINK;
+  banner.title = "Replaying these executions on the active deployment failed (a non-deterministic change). They resume once a compatible deployment is active.";
+  banner.textContent = (info.more ? count + "+" : count)
+    + (count === 1 ? " execution is" : " executions are") + " stuck after an upgrade";
 }
 function renderRuns() {
   var box = el("runs");
@@ -308,6 +328,11 @@ function renderDetail() {
   var t = d.transcript || {};
   toolCardSeq = 0;
   var html = "";
+  if (d.upgrade_failed) {
+    html += '<div class="stuck-notice">This run is stuck: replaying it on the active deployment failed, '
+      + "meaning a deployed change is not deterministic for its history. It resumes once a compatible "
+      + 'deployment is active. <a href="' + esc(execLink(d.id)) + '" target="_blank" rel="noopener">Details in the web UI</a></div>';
+  }
   html += renderTimeline(t);
   var pending = pendingAsk(t.human_input_events || []);
   if (pending) html += renderAskForm(pending);

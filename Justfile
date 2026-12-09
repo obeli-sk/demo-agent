@@ -34,6 +34,7 @@ test:
   node --test src/activity/llm-chat-cache.test.js
   node --test src/webhook/ui/shell.test.js
   node --test src/webhook/lib/watch.test.js
+  node --test src/webhook/lib/runs.test.js
   node --test src/activity/llm-history.test.js
   node --test src/activity/db/append.test.js
 

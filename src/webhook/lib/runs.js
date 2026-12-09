@@ -7,11 +7,14 @@ import {
     getExecutionLogs,
     getExecutionRecord,
     getExecutionStatuses,
+    listUpgradeFailed,
 } from "./obelisk-api.js";
 import { listSessions, loadTranscript, parseJoinName } from "./transcript.js";
 import { SESSION_STATE_LABELS, projectSessionState } from "../../shared/session-state.js";
 
 const LIST_LENGTH = 100;
+// Stuck executions counted for the sidebar banner; more shows as "100+".
+const UPGRADE_FAILED_LENGTH = 100;
 
 function pickRunState(workflowStatus) {
     if (!workflowStatus) return { status: "finished", result_kind: null, join_name: "", archived: true };
@@ -31,21 +34,27 @@ function projectRun(runState, working, markers) {
         joinName: runState.join_name,
         working,
         markers,
+        upgradeFailed: runState.upgrade_failed,
     });
     const [label, cls] = SESSION_STATE_LABELS[state];
     return { state, label, cls };
 }
 
 export async function listRuns() {
-    const sessions = await listSessions(LIST_LENGTH);
+    const [sessions, upgradeFailed] = await Promise.all([
+        listSessions(LIST_LENGTH),
+        listUpgradeFailed("", UPGRADE_FAILED_LENGTH),
+    ]);
     const statuses = new Map();
     if (sessions.length) {
         for (const item of await getExecutionStatuses(sessions.map((s) => s.id))) {
             statuses.set(item.execution_id, item);
         }
     }
+    const stuckIds = new Set(upgradeFailed.map((item) => item.execution_id));
     const runs = sessions.map((session) => {
         const runState = pickRunState(statuses.get(session.id));
+        runState.upgrade_failed = stuckIds.has(session.id);
         const working = runState.status === "blocked_by_join_set" && runState.join_name === "user" && session.working;
         return {
             id: session.id,
@@ -55,13 +64,26 @@ export async function listRuns() {
             ...projectRun(runState, session.working, session.markers),
         };
     });
-    return { runs };
+    return {
+        runs,
+        // Every stuck execution, not only sessions: webhooks and child
+        // workflows stall the same way.
+        upgrade_failed: {
+            count: upgradeFailed.length,
+            more: upgradeFailed.length >= UPGRADE_FAILED_LENGTH,
+        },
+    };
 }
 
 export async function detailRun(id) {
-    const [status, walk] = await Promise.all([loadStatus(id), loadTranscript(id)]);
+    const [status, walk, upgradeFailed] = await Promise.all([
+        loadStatus(id),
+        loadTranscript(id),
+        loadUpgradeFailed(id),
+    ]);
     const started = walk.sessionStarted;
     const runState = pickRunState(status);
+    runState.upgrade_failed = upgradeFailed;
     const finalResult = runState.status === "finished" && !runState.archived ? await loadFinalResult(id) : null;
     return {
         id,
@@ -88,6 +110,12 @@ export async function detailRun(id) {
 async function loadStatus(id) {
     const [status] = await getExecutionStatuses([id]);
     return status ?? null;
+}
+
+// The prefix also matches the run's derived executions.
+async function loadUpgradeFailed(id) {
+    const items = await listUpgradeFailed(id, UPGRADE_FAILED_LENGTH);
+    return items.some((item) => item.execution_id === id);
 }
 
 async function loadFinalResult(id) {

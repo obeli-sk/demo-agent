@@ -45,6 +45,14 @@ async function apiGetJson(label, path) {
     return activityJson(label, await apiGet(label, path));
 }
 
+// Unfinished executions, derived ones included, whose auto-upgrade to the
+// active deployment failed, newest first.
+export async function listUpgradeFailed(executionIdPrefix, length) {
+    const params = ["upgrade_failed=true", "show_derived=true", `length=${length}`];
+    if (executionIdPrefix) params.push(`execution_id_prefix=${encodeURIComponent(executionIdPrefix)}`);
+    return apiGetJson("list-upgrade-failed", `/v1/executions?${params.join("&")}`);
+}
+
 // Statuses of up to 200 executions; missing ones are left out.
 export async function getExecutionStatuses(ids) {
     return activityJson("get-execution-statuses", await apiPost("get-execution-statuses", "/v1/executions/status/batch", { execution_ids: ids }));

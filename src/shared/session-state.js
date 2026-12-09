@@ -13,6 +13,10 @@ export const SESSION_STATES = {
     FINISHED_OK: "finished-ok",
     CANCELLED: "cancelled",
     FAILED: "failed",
+    // Replaying against the active deployment diverged (a non-deterministic
+    // change); Obelisk stops advancing the execution until a compatible
+    // deployment is active.
+    UPGRADE_FAILED: "upgrade-failed",
     // The transcript outlives the execution, which Obelisk's retention removed.
     ARCHIVED: "archived",
     UNKNOWN: "unknown",
@@ -30,10 +34,12 @@ export const SESSION_STATES = {
  * @param {string} input.joinName suffix of the blocked-on join set
  * @param {boolean} input.working latest agent_status.working flag
  * @param {object} input.markers terminal-marker turns (see above)
+ * @param {boolean} [input.upgradeFailed] listed by Obelisk's `upgrade_failed` filter
  */
-export function projectSessionState({ status, resultKind, joinName, working, markers }) {
+export function projectSessionState({ status, resultKind, joinName, working, markers, upgradeFailed }) {
     if (status === "finished") return finishedState(resultKind);
     if (status === "archived") return SESSION_STATES.ARCHIVED;
+    if (upgradeFailed) return SESSION_STATES.UPGRADE_FAILED;
     if (status === "running") return SESSION_STATES.WORKING;
     if (status === "blocked_by_join_set") {
         return blockedState(joinName || "", working === true, markers || EMPTY_MARKERS);
@@ -94,6 +100,7 @@ export const SESSION_STATE_LABELS = {
     [SESSION_STATES.FINISHED_OK]: ["ok", "finished"],
     [SESSION_STATES.CANCELLED]: ["cancelled", "err"],
     [SESSION_STATES.FAILED]: ["failed", "err"],
+    [SESSION_STATES.UPGRADE_FAILED]: ["upgrade failed", "err"],
     [SESSION_STATES.ARCHIVED]: ["archived", "finished"],
     [SESSION_STATES.UNKNOWN]: ["unknown", ""],
 };

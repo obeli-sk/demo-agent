@@ -21,6 +21,15 @@ test("running and finished map to their states", () => {
     assert.equal(projectSessionState({ status: "archived" }), SESSION_STATES.ARCHIVED);
 });
 
+test("a failed upgrade overrides every unfinished state", () => {
+    assert.equal(projectSessionState({ status: "running", upgradeFailed: true }), SESSION_STATES.UPGRADE_FAILED);
+    assert.equal(
+        projectSessionState({ status: "blocked_by_join_set", joinName: "user", upgradeFailed: true }),
+        SESSION_STATES.UPGRADE_FAILED,
+    );
+    assert.equal(projectSessionState({ status: "finished", resultKind: {}, upgradeFailed: true }), SESSION_STATES.FINISHED_OK);
+});
+
 test("thinking vs your-turn on the user join set", () => {
     assert.equal(project({ working: true }), SESSION_STATES.THINKING);
     assert.equal(project({ working: false }), SESSION_STATES.AWAITING_USER);

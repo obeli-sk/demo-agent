@@ -53,17 +53,17 @@ async function browserHarness() {
     return { browser, sources, calls, timers, listeners };
 }
 
-test("one watch follows the selected cursor and listed runs, with polling fallback", async () => {
+test("one watch follows the selected and listed runs, with polling fallback", async () => {
     const { browser: b, sources, calls, timers, listeners } = await browserHarness();
     b.state.currentId = "E_1";
-    b.state.detail = { id: "E_1", status: "locked", transcript: { response_cursor: 5 } };
+    b.state.detail = { id: "E_1", status: "locked", transcript: {} };
     b.state.runs = [{ id: "E_1", status: "locked" }, { id: "E_2", status: "locked" }, { id: "E_3", status: "finished" }];
     b.ensureWatch(); b.ensureWatch();
     assert.equal(sources.length, 1);
-    assert.equal(sources[0].url, "/api/watch?run=E_1&cursor=5&ids=E_2");
+    assert.equal(sources[0].url, "/api/watch?run=E_1&ids=E_2");
     sources[0].emit("open");
     assert.deepEqual([...timers.values()].map((t) => t.delay).sort(), [15000, 60000]);
-    sources[0].emit("run");
+    sources[0].emit("statuses", JSON.stringify([{ id: "E_1", status: "locked", max_version: 9 }]));
     await new Promise(setImmediate);
     assert.deepEqual(calls, ["/api/runs/E_1"]);
     sources[0].emit("error");

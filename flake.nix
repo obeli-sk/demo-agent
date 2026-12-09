@@ -9,8 +9,17 @@
         flake-utils.follows = "flake-utils";
       };
     };
+    # `obelisknet-local sql` serves the session database (`just serve`, e2e).
+    obelisknet-local = {
+      url = "github:obeli-sk/obelisknet-local";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        flake-utils.follows = "flake-utils";
+        obelisk.follows = "obelisk";
+      };
+    };
   };
-  outputs = { self, nixpkgs, flake-utils, obelisk }:
+  outputs = { self, nixpkgs, flake-utils, obelisk, obelisknet-local }:
     flake-utils.lib.eachDefaultSystem
       (system:
         let
@@ -29,7 +38,11 @@
             nativeBuildInputs = commonDeps;
           };
           devShells.default = pkgs.mkShell {
-            nativeBuildInputs = commonDeps ++ [ obelisk.packages.${system}.default ];
+            nativeBuildInputs = commonDeps
+              ++ [ obelisk.packages.${system}.default pkgs.curl ]
+              # obelisknet-local builds for x86_64 and aarch64 Linux and aarch64 macOS.
+              ++ pkgs.lib.optional (obelisknet-local.packages ? ${system})
+                obelisknet-local.packages.${system}.default;
           };
         }
       );

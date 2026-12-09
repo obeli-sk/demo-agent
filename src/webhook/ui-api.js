@@ -6,7 +6,7 @@
 //   GET  /api/runs                run list (sidebar)
 //   GET  /api/runs/:id            one run, its notification stream folded into a timeline
 //   GET  /api/logs/:id            logs from the run and its derived executions
-//   GET  /api/watch               SSE change signals for the selected and listed runs
+//   GET  /api/watch               SSE status changes of the selected and listed runs
 //   POST /api/submit              body: {prompt, backend?, effort?, api?} -> {execution_id}
 //   POST /api/sessions            create an empty session
 //   POST /api/input/:runId        body: {offer_id, input} -> injected event
@@ -58,7 +58,6 @@ export default async function handle(request) {
         if (method === "GET" && path === "/api/watch") {
             return await watchResponse({
                 run: query.run || "",
-                cursor: Number(query.cursor) || 0,
                 ids: (query.ids || "").split(",").filter(Boolean),
             });
         }

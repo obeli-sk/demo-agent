@@ -21,44 +21,37 @@ async function apiGet(label, path, accept = "application/json") {
     return text;
 }
 
+async function apiPost(label, path, body) {
+    let resp;
+    try {
+        resp = await fetch(`${API_BASE}${path}`, {
+            method: "POST",
+            headers: {
+                accept: "application/json",
+                authorization: `Bearer ${OBELISK_API_TOKEN}`,
+                "content-type": "application/json",
+            },
+            body: JSON.stringify(body),
+        });
+    } catch (e) {
+        throw new Error(`${label}: ${String(e)}`);
+    }
+    const text = await resp.text();
+    if (!resp.ok) throw new Error(`${label}: HTTP ${resp.status}: ${text}`);
+    return text;
+}
+
 async function apiGetJson(label, path) {
     return activityJson(label, await apiGet(label, path));
 }
 
-export async function listExecutions(ffqnPrefix, executionIdPrefix, showDerived, hideFinished, length) {
-    const params = [];
-    if (ffqnPrefix) params.push(`ffqn_prefix=${encodeURIComponent(ffqnPrefix)}`);
-    if (executionIdPrefix) params.push(`execution_id_prefix=${encodeURIComponent(executionIdPrefix)}`);
-    if (showDerived) params.push("show_derived=true");
-    if (hideFinished) params.push("hide_finished=true");
-    params.push(`length=${encodeURIComponent(String(length || 20))}`);
-    return apiGetJson("list-executions", `/v1/executions?${params.join("&")}`);
-}
-
-export async function getExecutionStatus(id) {
-    return apiGetJson(`get-execution ${id}`, `/v1/executions/${encodeURIComponent(id)}/status`);
+// Statuses of up to 200 executions; missing ones are left out.
+export async function getExecutionStatuses(ids) {
+    return activityJson("get-execution-statuses", await apiPost("get-execution-statuses", "/v1/executions/status/batch", { execution_ids: ids }));
 }
 
 export async function getExecutionRecord(id) {
     return apiGetJson(`get-execution-record ${id}`, `/v1/executions/${encodeURIComponent(id)}`);
-}
-
-export async function getExecutionResponses(id, joinSet, cursor, includingCursor, length) {
-    const current = Number.isFinite(cursor) && cursor > 0 ? Math.trunc(cursor) : 0;
-    const params = [
-        `join_set=${encodeURIComponent(joinSet)}`,
-        `cursor=${encodeURIComponent(String(current))}`,
-        `including_cursor=${includingCursor ? "true" : "false"}`,
-        `length=${encodeURIComponent(String(length || 200))}`,
-    ];
-    return apiGetJson(`get-responses ${id}`, `/v1/executions/${encodeURIComponent(id)}/responses?${params.join("&")}`);
-}
-
-export async function getLatestExecutionResponses(id, joinSet, length) {
-    return apiGetJson(
-        `get-latest-responses ${id}`,
-        `/v1/executions/${encodeURIComponent(id)}/responses?join_set=${encodeURIComponent(joinSet)}&direction=older&length=${encodeURIComponent(String(length || 50))}`,
-    );
 }
 
 export async function getExecutionLogs(id, showDerived, cursor, includingCursor, length) {
@@ -107,12 +100,4 @@ export function followStatuses(ids) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ execution_ids: ids }),
     });
-}
-
-export function followResponses(id, joinSet, cursor) {
-    const current = Number.isFinite(cursor) && cursor > 0 ? Math.trunc(cursor) : 0;
-    return apiStream(
-        `follow-responses ${id}`,
-        `/v1/executions/${encodeURIComponent(id)}/responses?follow=true&join_set=${encodeURIComponent(joinSet)}&cursor=${current}`,
-    );
 }

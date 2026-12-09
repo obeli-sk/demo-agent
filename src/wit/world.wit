@@ -5,6 +5,7 @@ package any:any;
 // variants the workflow imports) from these exports.
 world exports {
   export demo-agent:stub/stub;
+  export demo-agent:db/sessions;
   export demo-agent:llm/chat;
   export demo-agent:tools/control;
   export demo-agent:config/config;

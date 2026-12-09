@@ -18,6 +18,7 @@ test("running and finished map to their states", () => {
     assert.equal(projectSessionState({ status: "finished", resultKind: {} }), SESSION_STATES.FINISHED_OK);
     assert.equal(projectSessionState({ status: "finished", resultKind: { err: {} } }), SESSION_STATES.FAILED);
     assert.equal(projectSessionState({ status: "finished", resultKind: { err: { execution_failure: "cancelled" } } }), SESSION_STATES.CANCELLED);
+    assert.equal(projectSessionState({ status: "archived" }), SESSION_STATES.ARCHIVED);
 });
 
 test("thinking vs your-turn on the user join set", () => {
@@ -52,11 +53,12 @@ test("sessionEventEndsTurn detects turn-closing events", () => {
 });
 
 test("projectLatestWindow ends on the newest working flag and offer", () => {
-    const responses = [
-        { event: { event: { event: { type: "child_execution_finished", result: { ok: { value: [{ agent_status: { working: true } }, { input_offered: { execution_id: "E_1.n:user-0_1" } }] } } } } } },
-        { event: { event: { event: { type: "child_execution_finished", result: { ok: { value: [{ agent_status: { working: false } }] } } } } } },
+    const events = [
+        { agent_status: { working: true } },
+        { input_offered: { execution_id: "E_1.n:user-0_1" } },
+        { agent_status: { working: false } },
     ];
-    const scan = projectLatestWindow(responses);
+    const scan = projectLatestWindow(events);
     assert.equal(scan.working, false);
     assert.equal(scan.offerId, "E_1.n:user-0_1");
 });

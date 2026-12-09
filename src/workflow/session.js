@@ -6,9 +6,10 @@
 //
 // The durable agent loop. One persistent execution per session. It:
 //   - discovers session config (max steps, tool registry, system prompt) once;
-//   - holds only messages pending the next LLM call and accepted LLM IDs;
-//   - self-stubs each `session-event` onto a "session-events" join set so the UI
-//     can read the transcript durably (Notifications below);
+//   - holds only messages pending the next LLM call;
+//   - appends each `session-event`, and each accepted LLM exchange, to the
+//     app's database (Notifications below): the UI renders the transcript from
+//     it and the LLM activity rebuilds the conversation from it;
 //   - keeps an always-open user-input offer on a per-turn "user-{turn}" join set,
 //     racing it against each LLM completion so a prompt typed mid-turn is queued
 //     and an interrupt stops the turn;
@@ -25,13 +26,8 @@
 import { discover } from "demo-agent:config/config";
 import * as obelisk from "obelisk:workflow@1.0.0";
 import { completionSubmit } from "demo-agent:llm-obelisk-ext/chat";
-import {
-    askUserSubmit,
-    injectionSubmit,
-    recordOutputAwaitNext,
-    recordOutputSubmit,
-} from "demo-agent:stub-obelisk-ext/stub";
-import { recordOutputStub } from "demo-agent:stub-obelisk-stub/stub";
+import { append } from "demo-agent:db/sessions";
+import { askUserSubmit, injectionSubmit } from "demo-agent:stub-obelisk-ext/stub";
 import {
     EMPTY_REPLY_NUDGE,
     buildToolsJson,
@@ -52,7 +48,6 @@ import {
 } from "./session-logic.js";
 import { TOOL_IMPLS } from "./tools.js";
 
-const SESSION_EVENTS_JOIN_SET = "session-events";
 const PROTOCOL_VERSION = 1;
 const IDLE_TIMEOUT = { days: 7 };
 
@@ -75,7 +70,7 @@ function runInner(prompt, llm) {
     if (typeof config?.system_prompt !== "string" || !config.system_prompt) {
         throw "config.discover did not return a system prompt";
     }
-    agentLoop(prompt, llm, config);
+    agentLoop(executionId, prompt, llm, config);
 }
 
 function errorMessage(e) {
@@ -90,18 +85,20 @@ function hostNowMs() {
     return Date.now();
 }
 
-// ----- notifications: self-stub each session event onto a durable join set -----
+// ----- notifications: append session events to the database -----
 
 class Notifications {
-    constructor() {
-        // Lazily created on first flush (matching the pattern that lets a
-        // session record its join set at the same replay point every time).
-        this.joinSet = null;
+    constructor(sessionId) {
+        this.sessionId = sessionId;
         this.turnIndex = 0;
+        // Positions of the next event and LLM history entry: every row is keyed
+        // by its position, so a retried append inserts nothing twice.
+        this.seq = 0;
+        this.historyIndex = 0;
         // Buffered until flush(): a burst of events published back-to-back
-        // lands as one durable record instead of one submit+stub+await round
-        // trip per event.
+        // lands as one append instead of one activity per event.
         this.pending = [];
+        this.pendingHistory = [];
     }
 
     setTurnIndex(turnIndex) {
@@ -112,20 +109,29 @@ class Notifications {
         this.pending.push(event);
     }
 
-    // Publish every buffered event as one record-output call. Callers must flush
-    // right before any real blocking wait so the transcript is up to date by the
-    // time the session goes idle waiting on the outside.
+    // An accepted LLM call: the messages it sent and the assistant reply.
+    recordHistory(deltaJson, contentJson) {
+        this.pendingHistory.push({ delta_json: deltaJson, content_json: contentJson });
+    }
+
+    // The number of accepted LLM calls, once flushed.
+    historyLength() {
+        return this.historyIndex + this.pendingHistory.length;
+    }
+
+    // Append everything buffered in one call. Callers must flush right before
+    // any real blocking wait so the transcript is up to date by the time the
+    // session goes idle waiting on the outside, and before each LLM call so
+    // the activity finds the whole history.
     flush() {
-        if (this.pending.length === 0) return;
-        if (!this.joinSet) this.joinSet = obelisk.createJoinSet({ name: SESSION_EVENTS_JOIN_SET });
+        if (this.pending.length === 0 && this.pendingHistory.length === 0) return;
         const events = this.pending;
+        const history = this.pendingHistory;
         this.pending = [];
-        const execId = recordOutputSubmit(this.joinSet);
-        recordOutputStub(execId, { ok: events });
-        recordOutputAwaitNext(this.joinSet);
-        if (this.joinSet.lastId !== execId) {
-            throw `unexpected session event response: ${this.joinSet.lastId}`;
-        }
+        this.pendingHistory = [];
+        append(this.sessionId, this.seq, events, this.historyIndex, history);
+        this.seq += events.length;
+        this.historyIndex += history.length;
     }
 
     humanInputRequested(executionId, question) {
@@ -138,7 +144,6 @@ class Notifications {
 
     close() {
         try { this.flush(); } catch (_) { /* best-effort during cleanup */ }
-        if (this.joinSet) this.joinSet.close();
     }
 }
 
@@ -232,14 +237,17 @@ function applySessionInput(event, turnIndex, notifications, pendingMessages) {
 
 // One LLM call raced against the user input offer; each injected event lands
 // after the request snapshot, so it reaches the model on the following turn.
-function callLlmWithUser(session, system, pendingMessages, toolsJson, llm, historyIds, notifications) {
+function callLlmWithUser(session, system, pendingMessages, toolsJson, llm, notifications) {
     let promptQueued = false;
     while (true) {
         notifications.flush();
         const requestMessageCount = pendingMessages.length;
         const deltaJson = JSON.stringify(pendingMessages);
         const startedAt = hostNowMs();
-        const completionId = completionSubmit(session.joinSet, system, deltaJson, toolsJson, llm.model, llm.effort, historyIds, llm.api);
+        const completionId = completionSubmit(
+            session.joinSet, system, deltaJson, toolsJson, llm.model, llm.effort,
+            notifications.sessionId, notifications.historyLength(), llm.api,
+        );
 
         let completion;
         while (true) {
@@ -296,9 +304,9 @@ function callLlmWithUser(session, system, pendingMessages, toolsJson, llm, histo
             kind: "reply",
             content,
             contentJson: reply.content_json,
+            deltaJson,
             durationMilliseconds: elapsedMilliseconds(startedAt, hostNowMs()),
             requestMessageCount,
-            completionId,
             promptQueued,
         };
     }
@@ -332,14 +340,14 @@ function dispatchTool(call, toolsByName, notifications) {
 
 // ----- main loop -----
 
-function agentLoop(prompt, llm, config) {
+function agentLoop(sessionId, prompt, llm, config) {
     const maxSteps = config.max_steps;
     const tools = config.tools ?? [];
     const toolsByName = linkTools(tools, TOOL_IMPLS);
     const toolsJson = buildToolsJson(tools);
     const system = renderSystemPrompt(config.system_prompt, tools);
 
-    const notifications = new Notifications();
+    const notifications = new Notifications(sessionId);
     const pendingMessages = prompt.trim() ? [userText(prompt.trim())] : [];
 
     notifications.notify({
@@ -351,7 +359,6 @@ function agentLoop(prompt, llm, config) {
     let stepWarnedTurn = -1;
     let shouldCallLlm = pendingMessages.length > 0;
     let agentSteps = 0;
-    const historyIds = [];
     const session = openSession(turnIndex, notifications);
     publishAgentStatus(notifications, shouldCallLlm, turnIndex);
 
@@ -385,7 +392,7 @@ function agentLoop(prompt, llm, config) {
                 turnComplete = !shouldCallLlm;
             } else {
                 publishAgentStatus(notifications, true, turnIndex);
-                const outcome = callLlmWithUser(session, system, pendingMessages, toolsJson, llm, historyIds, notifications);
+                const outcome = callLlmWithUser(session, system, pendingMessages, toolsJson, llm, notifications);
                 if (outcome.kind === "failed") {
                     notifications.notify({ agent_error: llmErrorEvent(turnIndex, outcome.message) });
                     shouldCallLlm = false;
@@ -421,7 +428,7 @@ function agentLoop(prompt, llm, config) {
                     },
                 });
                 pendingMessages.splice(0, outcome.requestMessageCount);
-                historyIds.push(outcome.completionId);
+                notifications.recordHistory(outcome.deltaJson, outcome.contentJson);
 
                 if (calls.length > 0) {
                     const resultBlocks = [];

@@ -41,7 +41,7 @@ for (const withKey of [true, false]) {
         }, async () => {
             if (!withKey) delete process.env.LLM_API_KEY;
             assert.deepEqual((await loadModels()).models, [{ id: "codex/discovered", label: "Discovered", api_type: "openai-chat-completions", apis: [] }]);
-            const result = await completion("", JSON.stringify([{ role: "user", content: [{ type: "text", text: "hi" }] }]), "[]", "codex/discovered", "", []);
+            const result = await completion("", JSON.stringify([{ role: "user", content: [{ type: "text", text: "hi" }] }]), "[]", "codex/discovered", "", "E_test", 0);
             assert.equal(JSON.parse(result.reply.content_json)[0].text, "hello");
             assert.deepEqual(calls.map(({ url }) => url), [
                 "http://llm.test/v1/models",
@@ -79,7 +79,7 @@ test("an LLM_BASE_URL path prefix applies to discovery and model requests, befor
         if (url.endsWith("/models")) return response({ data: [{ id: "anthropic/sonnet" }] });
         return response({ content: [{ type: "text", text: "hi" }], stop_reason: "end_turn" });
     }, async () => {
-        await completion("", JSON.stringify([{ role: "user", content: [{ type: "text", text: "hi" }] }]), "[]", "sonnet", "", []);
+        await completion("", JSON.stringify([{ role: "user", content: [{ type: "text", text: "hi" }] }]), "[]", "sonnet", "", "E_test", 0);
         assert.deepEqual(urls, ["http://llm.test/api/models", "http://llm.test/api/anthropic/v1/messages"]);
     }, "http://llm.test/api/");
 });
@@ -142,7 +142,7 @@ test("a discovered catalog is usable even when the configured fallback is invali
 test("LLM activity returns a string error when neither catalog has the selected model", async () => {
     await withEndpoint("[]", async () => response("", 404), async () => {
         await assert.rejects(
-            completion("", "[]", "[]", "missing", "", []),
+            completion("", "[]", "[]", "missing", "", "E_test", 0),
             (error) => typeof error === "string" && error.includes("not in the model catalog"),
         );
     });

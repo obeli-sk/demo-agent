@@ -240,7 +240,7 @@ addresses are internal public-env sources declared in `app.toml`:
 deployments against the WIT and checks them against their app policies
 (`app.toml`, `test/app.mock.toml`) without a running server. Set `LLM_BASE_URL`
 for live verification.
-`just e2e` ([`scripts/e2e-mock.sh`](scripts/e2e-mock.sh)) starts
+`just test-e2e` ([`scripts/e2e-mock.sh`](scripts/e2e-mock.sh)) starts
 `test/deployment.mock.toml` on a throwaway server (non-default ports and
 temporary databases, so a dev server can keep running) and drives two turns
 through the webhook API, asserting the `fetch_url` tool call succeeded, its

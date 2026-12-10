@@ -40,5 +40,5 @@ test:
 
 # End-to-end: run the mock deployment on a throwaway server and drive one turn
 # (a real fetch_url tool call to the dummy /demo webhook + the final answer).
-e2e:
+test-e2e:
   ./scripts/e2e-mock.sh

@@ -1,0 +1,6 @@
+# Local `just serve` only; the cloud generates its own server.toml.
+# Requests to the browser integration (`obelisknet-local serve`, BROWSER_URL) carry the
+# calling execution's ID, as in the cloud, so a browser session belongs to the chat session
+# that opened it.
+[integrations]
+origins = ["http://127.0.0.1:9195"]

@@ -8,7 +8,9 @@ OBELISK_API_TOKEN = { type = "internal" }
 
 # Variables with a `${X:-default}` fallback in deployment.mock.toml are optional.
 [public_env]
+BROWSER_URL = { optional = true }
 DATABASE_URL = {}
+EMAIL_URL = { optional = true }
 FETCH_ALLOWED_HOST = { optional = true }
 MOCK_FETCH_URL = { optional = true }
 MAX_STEPS = { optional = true }
@@ -67,3 +69,14 @@ methods = ["POST"]
 url_regex_suffix = "/v1/executions/status/batch$"
 secrets = ["OBELISK_API_TOKEN"]
 replace_in = ["headers"]
+
+# The integration tools are linked but not offered to the mock model; without the integrations they report them unavailable.
+[[outbound_http.allowed_host]]
+url_prefix = "${BROWSER_URL:-http://browser-disabled.invalid}"
+methods = ["POST", "DELETE"]
+url_regex_suffix = "/v1/sessions(/[A-Za-z0-9_-]+(/steps)?)?$"
+
+[[outbound_http.allowed_host]]
+url_prefix = "${EMAIL_URL:-http://email-disabled.invalid}"
+methods = ["POST"]
+url_regex_suffix = "/emails$"

@@ -1,7 +1,25 @@
 app_name = "demo_agent"
 
+# A headless browser needs a 512 MiB VM: 256 MiB for Obelisk, the rest for one session.
+[cloud]
+memory.mib = 512
+
 [cloud.integrations]
 llm = { type = "llm", env = "LLM_BASE_URL" }
+# Mail to the app's owner (send_email). The cloud sets the sender and the recipient.
+email = { type = "email", env = "EMAIL_URL" }
+
+# The browser_* tools. One session at a time, each ending after at most 30 minutes.
+[cloud.integrations.browser]
+type = "browser"
+env = "BROWSER_URL"
+max_ttl.minutes = 30
+
+# What pages may load. Add an entry per site the agent should browse, with the
+# hosts the site's scripts and styles come from; then push the app again.
+[[cloud.integrations.browser.allowed_host]]
+pattern = "https://obeli.sk"
+methods = ["GET"]
 
 # The session database in the cloud, migrated before the app starts. Locally
 # `just serve` runs `obelisknet-local serve`, which serves the same migrations.
@@ -17,7 +35,10 @@ OBELISK_API_TOKEN = { type = "internal" }
 
 # Variables with a `${X:-default}` fallback in deployment.toml are optional.
 [public_env]
+BROWSER_URL = { optional = true }
 DATABASE_URL = {}
+# The cloud sets it; `obelisknet-local` serves no email, so locally send_email reports it as unavailable.
+EMAIL_URL = { optional = true }
 FETCH_ALLOWED_HOST = { optional = true }
 LLM_BASE_URL = {}
 MAX_STEPS = { optional = true }
@@ -89,3 +110,15 @@ methods = ["POST"]
 url_regex_suffix = "/v1/executions/status/batch$"
 secrets = ["OBELISK_API_TOKEN"]
 replace_in = ["headers"]
+
+# The browser_* tools drive the browser service.
+[[outbound_http.allowed_host]]
+url_prefix = "${BROWSER_URL:-http://browser-disabled.invalid}"
+methods = ["POST", "DELETE"]
+url_regex_suffix = "/v1/sessions(/[A-Za-z0-9_-]+(/steps)?)?$"
+
+# send_email:
+[[outbound_http.allowed_host]]
+url_prefix = "${EMAIL_URL:-http://email-disabled.invalid}"
+methods = ["POST"]
+url_regex_suffix = "/emails$"

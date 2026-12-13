@@ -5,7 +5,7 @@ default: serve
 # scripts/with-integrations.sh, LOCAL_INTEGRATIONS=false keeps DATABASE_URL and
 # LLM_BASE_URL as set). JS components need no build step.
 serve:
-  ./scripts/with-integrations.sh obelisk server run --dev -d deployment.toml --app-config app.toml
+  ./scripts/with-integrations.sh obelisk server run --dev -d deployment.toml --app-config app.toml --server-config server.toml
 
 # Run with a scripted mock LLM: watch the whole loop drive a turn (a fetch_url
 # tool call + its real result + a final answer) with NO LLM endpoint, key, or
@@ -20,7 +20,7 @@ verify:
   set -euo pipefail
   # verify resolves env but opens no connection: any URL fits.
   export DATABASE_URL=${DATABASE_URL:-http://127.0.0.1:9198}
-  obelisk server verify --dev --skip-db --app-config app.toml -d deployment.toml
+  obelisk server verify --dev --skip-db --app-config app.toml -d deployment.toml --server-config server.toml
   bash test/run-mock.sh server verify --dev --skip-db
 
 # Unit tests: pure logic, runnable offline (no Obelisk, no network).
@@ -37,6 +37,7 @@ test:
   node --test src/webhook/lib/runs.test.js
   node --test src/activity/llm-history.test.js
   node --test src/activity/db/append.test.js
+  node --test src/activity/tools/tools.test.js
 
 # End-to-end: run the mock deployment on a throwaway server and drive one turn
 # (a real fetch_url tool call to the dummy /demo webhook + the final answer).

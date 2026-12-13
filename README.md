@@ -36,9 +36,10 @@ obelisk cloud app push
 ```
 
 This uploads `app.toml`, `deployment.toml`, the JavaScript sources and the
-database migrations, then activates the deployment. The app uses your account's
-LLM integration, which supplies `LLM_BASE_URL`, and its own SQL database, which
-supplies `DATABASE_URL`. Run the same push command after editing the app to
+database migrations, then activates the deployment. The app uses the cloud's
+built-in integrations: the LLM (`LLM_BASE_URL`), its own SQL database
+(`DATABASE_URL`), a headless browser (`BROWSER_URL`, on a 512 MiB VM) and email to
+you (`EMAIL_URL`). Run the same push command after editing the app to
 update it.
 
 ### 3. Open the agent
@@ -48,15 +49,30 @@ obelisk cloud app status
 ```
 
 Open the **Internal webhooks** URL from the output and sign in. Choose a model,
-then ask the agent to fetch `https://obeli.sk/` and summarize the page. The
-`fetch_url` tool call and its result appear in the conversation.
+then try:
+
+> Open https://obeli.sk in the browser, read the front page and email me a
+> three-line summary. Remember that I prefer short summaries.
+
+The browser, email and note tool calls and their results appear in the
+conversation. Pages the browser may load are listed in `app.toml` under
+`[[cloud.integrations.browser.allowed_host]]`: add the sites your agent should
+read, then push again.
 
 ## Architecture
 
-Two tools ship as examples:
+These tools ship as examples:
 
 - **`fetch_url`** — a GET-only HTTP tool (an activity). The template's example of
   the generic tool contract: one activity, a JSON object in, a JSON object out.
+- **`browser_open`, `browser_steps`, `browser_close`** — a headless browser
+  session over the browser integration. The session belongs to the chat session's
+  workflow, so the model opens it once and drives it over several calls (go to a
+  page, click, fill a form, read the page as markdown).
+- **`send_email`** — mail to the app's owner over the email integration, with an
+  idempotency key derived from the message so a retried activity sends it once.
+- **`save_note`, `search_notes`** — memory across sessions, in the app's SQL
+  database (`migrations/V2__notes.sql`).
 - **`ask_user`** — a human-in-the-loop gate. Not an HTTP tool: the workflow
   intercepts it and drives the `ask-user` stub, publishing the question to the UI
   and blocking until you answer.
@@ -88,7 +104,8 @@ workflow  (src/workflow/session.js)  ── the agent loop, one durable executio
       │        ├── db.append ──> SQL (src/activity/db/) ──> UI reads the transcript
       │        └── ask_user ──> stub (ask-user)  ── human-in-the-loop
       ├── llm.completion   (src/activity/llm-chat.js)     ── the model
-      └── tool dispatch    (src/workflow/tools.js, src/activity/fetch-url.js, ...) ── your HTTP tools
+      └── tool dispatch    (src/workflow/tools.js, src/activity/fetch-url.js,
+                            src/activity/tools/*.js)  ── HTTP, browser, email, notes
 config.discover (src/activity/config-discover.js)          ── tools + prompt + budget
 ```
 
@@ -117,8 +134,11 @@ integrations declared in `app.toml` on the cloud's ports: the session database o
 `app.toml` (the file is where `obelisk cloud app db pull --sql` restores the
 cloud database, so a pulled copy can be browsed locally), and the LLM
 integration on `LLM_BASE_URL=http://127.0.0.1:9190/v1` in front of
-`OBELISKNET_LOCAL_LLM_BASE_URL`. To use services of your own instead, set
-`LOCAL_INTEGRATIONS=false` with `DATABASE_URL` and `LLM_BASE_URL`.
+`OBELISKNET_LOCAL_LLM_BASE_URL`, and the headless browser on
+`BROWSER_URL=http://127.0.0.1:9195` (`server.toml` names it as an integration
+origin, so Obelisk tells it which execution asks). Email is cloud-only: locally
+`send_email` reports it unavailable. To use services of your own instead, set
+`LOCAL_INTEGRATIONS=false` with `DATABASE_URL`, `LLM_BASE_URL` and `BROWSER_URL`.
 
 Open <http://localhost:9091> and start a conversation. Ask the agent to call
 `fetch_url` or try `ask_user` and answer its question inline. Use Stop to
@@ -224,10 +244,12 @@ addresses are internal public-env sources declared in `app.toml`:
 |-----|---------|---------|
 | `LLM_BASE_URL` | `obelisknet-local` locally; supplied by cloud | The LLM integration's URL including the version path |
 | `MAX_STEPS` | `10` | model invocations per turn |
-| `TOOLS_JSON` | `[fetch_url]` | model-facing tool registry |
+| `TOOLS_JSON` | all seven tools | model-facing tool registry |
 | `SYSTEM_PROMPT` | built-in | base system prompt |
 | `FETCH_ALLOWED_HOST` | `https://obeli.sk` | fetch_url's allowed host pattern (wildcards allowed) |
 | `DATABASE_URL` | `obelisknet-local` locally; supplied by cloud | The session database's Hrana URL |
+| `BROWSER_URL` | `obelisknet-local` locally; supplied by cloud | The browser integration |
+| `EMAIL_URL` | supplied by cloud; not served locally | The email integration |
 | `OBELISK_API_URL` | API listener URL | Obelisk supplies the agent's own instance (UI + control) |
 | `OBELISK_UI_URL` | Web UI listener URL | Obelisk supplies browser links; ObeliskNet sets the public URL |
 
@@ -235,8 +257,9 @@ addresses are internal public-env sources declared in `app.toml`:
 
 `just test` runs the offline unit suites (`node --test`): the pure loop helpers
 (`src/workflow/session-logic.test.js`), the UI state projection
-(`src/shared/session-state.test.js`), and the `fetch_url` tool
-(`src/activity/fetch-url.test.js`). `just verify` compiles and links both
+(`src/shared/session-state.test.js`), the `fetch_url` tool
+(`src/activity/fetch-url.test.js`), and the browser, email and note tools against
+a fake `fetch` (`src/activity/tools/tools.test.js`). `just verify` compiles and links both
 deployments against the WIT and checks them against their app policies
 (`app.toml`, `test/app.mock.toml`) without a running server. Set `LLM_BASE_URL`
 for live verification.

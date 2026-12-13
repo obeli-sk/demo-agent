@@ -71,6 +71,92 @@ exec.lock_expiry.seconds = 30
 pattern = "${FETCH_ALLOWED_HOST:-${EXTERNAL_BASE_URL}}"
 methods = ["GET"]
 
+# --- Integration tools: browser, email, notes ---------------------------------
+# Each tool is one activity making one request to a cloud integration, with the
+# same contract as fetch_url. The integrations are declared in app.toml; what the
+# browser may load is listed there too.
+# A headless browser session, owned by the chat session's workflow, so later
+# tool calls of the same chat can drive it.
+[[activity_js]]
+name = "tool_browser_open"
+ffqn = "demo-agent:tools/browser.open"
+params = [{ name = "args-json", type = "string" }]
+return_type = "result<string, string>"
+location = "src/activity/tools/browser-open.js"
+exec.lock_expiry.seconds = 60
+env_vars = [{ key = "BROWSER_URL", value = "${BROWSER_URL:-http://browser-disabled.invalid}" }]
+[[activity_js.allowed_host]]
+url_prefix = "${BROWSER_URL:-http://browser-disabled.invalid}"
+methods = ["POST", "DELETE"]
+url_regex_suffix = "/v1/sessions(/[A-Za-z0-9_-]+(/steps)?)?$"
+
+[[activity_js]]
+name = "tool_browser_steps"
+ffqn = "demo-agent:tools/browser.steps"
+params = [{ name = "args-json", type = "string" }]
+return_type = "result<string, string>"
+location = "src/activity/tools/browser-steps.js"
+exec.lock_expiry.seconds = 120
+env_vars = [{ key = "BROWSER_URL", value = "${BROWSER_URL:-http://browser-disabled.invalid}" }]
+[[activity_js.allowed_host]]
+url_prefix = "${BROWSER_URL:-http://browser-disabled.invalid}"
+methods = ["POST", "DELETE"]
+url_regex_suffix = "/v1/sessions(/[A-Za-z0-9_-]+(/steps)?)?$"
+
+[[activity_js]]
+name = "tool_browser_close"
+ffqn = "demo-agent:tools/browser.close"
+params = [{ name = "args-json", type = "string" }]
+return_type = "result<string, string>"
+location = "src/activity/tools/browser-close.js"
+exec.lock_expiry.seconds = 30
+env_vars = [{ key = "BROWSER_URL", value = "${BROWSER_URL:-http://browser-disabled.invalid}" }]
+[[activity_js.allowed_host]]
+url_prefix = "${BROWSER_URL:-http://browser-disabled.invalid}"
+methods = ["POST", "DELETE"]
+url_regex_suffix = "/v1/sessions(/[A-Za-z0-9_-]+(/steps)?)?$"
+
+# Mail to the app's owner; the cloud sets sender and recipient.
+[[activity_js]]
+name = "tool_send_email"
+ffqn = "demo-agent:tools/email.send"
+params = [{ name = "args-json", type = "string" }]
+return_type = "result<string, string>"
+location = "src/activity/tools/send-email.js"
+exec.lock_expiry.seconds = 30
+env_vars = [{ key = "EMAIL_URL", value = "${EMAIL_URL:-http://email-disabled.invalid}" }]
+[[activity_js.allowed_host]]
+url_prefix = "${EMAIL_URL:-http://email-disabled.invalid}"
+methods = ["POST"]
+url_regex_suffix = "/emails$"
+
+# Notes in the app's SQL database, kept across sessions (migrations/V2__notes.sql).
+[[activity_js]]
+name = "tool_notes_save"
+ffqn = "demo-agent:tools/notes.save"
+params = [{ name = "args-json", type = "string" }]
+return_type = "result<string, string>"
+location = "src/activity/tools/notes-save.js"
+exec.lock_expiry.seconds = 10
+env_vars = ["DATABASE_URL"]
+[[activity_js.allowed_host]]
+url_prefix = "${DATABASE_URL}"
+methods = ["POST"]
+url_regex_suffix = "/v2/pipeline$"
+
+[[activity_js]]
+name = "tool_notes_search"
+ffqn = "demo-agent:tools/notes.search"
+params = [{ name = "args-json", type = "string" }]
+return_type = "result<string, string>"
+location = "src/activity/tools/notes-search.js"
+exec.lock_expiry.seconds = 10
+env_vars = ["DATABASE_URL"]
+[[activity_js.allowed_host]]
+url_prefix = "${DATABASE_URL}"
+methods = ["POST"]
+url_regex_suffix = "/v2/pipeline$"
+
 # --- Control plane ------------------------------------------------------------
 [[activity_js]]
 name = "control_cancel"
